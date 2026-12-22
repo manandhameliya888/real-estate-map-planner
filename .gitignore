@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+backend/dist/
+frontend/.next/
+frontend/out/
+coverage/
+*.tsbuildinfo
+
+# Env files (keep the .example templates)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# macOS zip-extraction junk
+__MACOSX/
+.DS_Store
+
+# Logs / editors
+npm-debug.log*
+*.log
+.vscode/
+.idea/

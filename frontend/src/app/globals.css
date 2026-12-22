@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --brand: #0d9488;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+}
+
+/* Range sliders */
+.pp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  outline: none;
+}
+.pp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #0d9488;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #0d9488;
+  cursor: pointer;
+}
+.pp-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #0d9488;
+  border: 2px solid #fff;
+  cursor: pointer;
+}
+
+/* Parcel side-length labels on the Leaflet map */
+.pp-edge-label {
+  background: transparent;
+  border: none;
+}
+.pp-edge-label span {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #5eead4;
+  font: 600 11px/1.2 var(--font-sans), system-ui, sans-serif;
+}
+
+.leaflet-container {
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
