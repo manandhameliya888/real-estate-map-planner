@@ -2,8 +2,12 @@
 
 import { create } from 'zustand';
 import {
+  DEFAULT_FINANCE,
   DEFAULT_SITE_PARAMS,
   DEFAULT_TYPOLOGIES,
+  type DealStatus,
+  type FinanceInputs,
+  type PlanScheme,
   type GeoPoint,
   type GeoPolygon,
   type PlanElement,
@@ -18,10 +22,13 @@ import { packSitePlan } from './packing';
 import { api } from './api';
 import { newId } from './id';
 import type { UnitSystem } from './format';
+import { findTemplate, templateParams } from './templates';
 
 export type ViewMode = 'map' | '2d' | '3d';
 export type PlanSource = 'auto' | 'claude' | 'heuristic' | 'manual';
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+export type ControlsTab = 'site' | 'units' | 'parking' | 'finance' | 'elements';
+export const MAX_SCHEMES = 12;
 
 /** The parts of a plan that undo/redo restores. */
 type Snapshot = {
@@ -30,6 +37,7 @@ type Snapshot = {
   typologies: UnitTypology[];
   elements: PlanElement[];
   autoPlan: boolean;
+  finance: FinanceInputs;
 };
 
 type EditorState = {
@@ -43,8 +51,12 @@ type EditorState = {
   typologies: UnitTypology[];
   elements: PlanElement[];
   metrics: ProjectMetrics;
+  finance: FinanceInputs;
+  schemes: PlanScheme[];
+  status: DealStatus;
 
   view: ViewMode;
+  controlsTab: ControlsTab;
   selectedId: string | null;
   /** When on, every input change re-plans the site instantly. */
   autoPlan: boolean;
@@ -62,7 +74,15 @@ type EditorState = {
   error: string | null;
 
   loadProject: (doc: ProjectDocument) => void;
-  loadDemo: () => void;
+  loadDemo: (opts?: { template?: string; widthFt?: number; depthFt?: number }) => void;
+  setFinance: (patch: Partial<FinanceInputs>) => void;
+  setStatus: (status: DealStatus) => void;
+  saveScheme: (name: string) => string | null;
+  loadScheme: (id: string) => void;
+  renameScheme: (id: string, name: string) => void;
+  deleteScheme: (id: string) => void;
+  applyOption: (opt: { params: SiteParams; typologies: UnitTypology[] }) => void;
+  setControlsTab: (t: ControlsTab) => void;
   setName: (name: string) => void;
   setParams: (patch: Partial<SiteParams>) => void;
   setBoundary: (boundary: GeoPolygon) => void;
@@ -135,6 +155,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         typologies: s.typologies,
         elements: s.elements,
         autoPlan: s.autoPlan,
+        finance: s.finance,
       };
       past = [...s.past, snap].slice(-100);
     }
@@ -172,8 +193,12 @@ export const useEditorStore = create<EditorState>((set, get) => {
     typologies: DEFAULT_TYPOLOGIES.map((t) => ({ ...t })),
     elements: [],
     metrics: computeMetrics(demoBoundary, DEMO_CENTER, [], DEFAULT_SITE_PARAMS, DEFAULT_TYPOLOGIES),
+    finance: { ...DEFAULT_FINANCE },
+    schemes: [],
+    status: 'active',
 
     view: '2d',
+    controlsTab: 'site',
     selectedId: null,
     autoPlan: true,
     source: 'auto',
@@ -213,6 +238,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
         ...base,
         elements,
         metrics: metricsOf({ ...base, elements }),
+        finance: { ...DEFAULT_FINANCE, ...(doc.finance || {}) },
+        schemes: doc.schemes || [],
+        status: doc.status || 'active',
         autoPlan: untouched,
         source: untouched ? 'auto' : 'manual',
         selectedId: null,
@@ -225,12 +253,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
       });
     },
 
-    loadDemo: () => {
+    loadDemo: (opts) => {
+      const template = findTemplate(opts?.template);
+      const boundary =
+        opts?.widthFt && opts?.depthFt ? demoParcelPolygon(DEMO_CENTER, opts.widthFt, opts.depthFt) : demoBoundary;
       const base = {
-        boundary: demoBoundary,
+        boundary,
         centroid: DEMO_CENTER,
-        params: { ...DEFAULT_SITE_PARAMS },
-        typologies: DEFAULT_TYPOLOGIES.map((t) => ({ ...t })),
+        params: template ? templateParams(template) : { ...DEFAULT_SITE_PARAMS },
+        typologies: (template?.typologies ?? DEFAULT_TYPOLOGIES).map((t) => ({ ...t })),
       };
       const elements = packed(base);
       set({
@@ -240,6 +271,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
         ...base,
         elements,
         metrics: metricsOf({ ...base, elements }),
+        finance: { ...DEFAULT_FINANCE },
+        schemes: [],
         autoPlan: true,
         source: 'auto',
         selectedId: null,
@@ -349,6 +382,69 @@ export const useEditorStore = create<EditorState>((set, get) => {
       }
     },
 
+    setFinance: (patch) =>
+      commit(`finance:${Object.keys(patch).join(',')}`, { finance: { ...get().finance, ...patch } }),
+
+    setStatus: (status) =>
+      set((s) => ({ status, revision: s.revision + 1, saveState: s.projectId ? 'dirty' : s.saveState })),
+
+    saveScheme: (name) => {
+      const s = get();
+      if (s.schemes.length >= MAX_SCHEMES) {
+        set({ error: `You can keep up to ${MAX_SCHEMES} schemes per plan — delete one first.` });
+        return null;
+      }
+      const scheme: PlanScheme = {
+        id: newId(),
+        name: name.trim() || `Scheme ${s.schemes.length + 1}`,
+        createdAt: new Date().toISOString(),
+        params: s.params,
+        typologies: s.typologies,
+        elements: s.elements,
+        metrics: s.metrics,
+        finance: s.finance,
+      };
+      set({ schemes: [...s.schemes, scheme], revision: s.revision + 1, saveState: s.projectId ? 'dirty' : s.saveState });
+      return scheme.id;
+    },
+
+    loadScheme: (id) => {
+      const sc = get().schemes.find((x) => x.id === id);
+      if (!sc) return;
+      commit('scheme:load', {
+        params: { ...DEFAULT_SITE_PARAMS, ...sc.params },
+        typologies: sc.typologies,
+        elements: sc.elements,
+        finance: { ...DEFAULT_FINANCE, ...(sc.finance || {}) },
+        autoPlan: false,
+        source: 'manual',
+        selectedId: null,
+      });
+    },
+
+    renameScheme: (id, name) =>
+      set((s) => ({
+        schemes: s.schemes.map((x) => (x.id === id ? { ...x, name: name.trim() || x.name } : x)),
+        revision: s.revision + 1,
+        saveState: s.projectId ? 'dirty' : s.saveState,
+      })),
+
+    deleteScheme: (id) =>
+      set((s) => ({
+        schemes: s.schemes.filter((x) => x.id !== id),
+        revision: s.revision + 1,
+        saveState: s.projectId ? 'dirty' : s.saveState,
+      })),
+
+    applyOption: (opt) =>
+      commit(
+        'option',
+        { params: opt.params, typologies: opt.typologies, autoPlan: true, source: 'auto', selectedId: null },
+        { replan: true },
+      ),
+
+    setControlsTab: (controlsTab) => set({ controlsTab }),
+
     setAutoPlan: (on) => {
       if (on) get().replan();
       else commit('autoplan', { autoPlan: false, source: 'manual' });
@@ -364,6 +460,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         typologies: s.typologies,
         elements: s.elements,
         autoPlan: s.autoPlan,
+        finance: s.finance,
       };
       lastPushKey = '';
       set({
@@ -387,6 +484,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         typologies: s.typologies,
         elements: s.elements,
         autoPlan: s.autoPlan,
+        finance: s.finance,
       };
       lastPushKey = '';
       set({
@@ -425,6 +523,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
           typologies: s.typologies,
           elements: s.elements,
           autoPlan: s.autoPlan,
+          finance: s.finance,
+          schemes: s.schemes,
+          status: s.status,
         });
         // Edits made while the request was in flight keep the plan "dirty"
         set({ saveState: get().revision === revision ? 'saved' : 'dirty' });

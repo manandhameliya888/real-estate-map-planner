@@ -13,7 +13,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (ready && !token) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    // Keep the query (e.g. /app/new?template=garden) so it survives the trip through login
+    if (ready && !token) router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
   }, [ready, token, pathname, router]);
 
   if (!ready || !token) {

@@ -1,29 +1,31 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Building2, Car, LandPlot, Plus, Shapes, Trash2, Eye, EyeOff } from 'lucide-react';
-import { useEditorStore } from '@/lib/store';
+import { Banknote, Building2, Car, LandPlot, Plus, Shapes, Trash2, Eye, EyeOff } from 'lucide-react';
+import { useEditorStore, type ControlsTab } from '@/lib/store';
+import { FinanceTab } from './FinancePanel';
 import { api } from '@/lib/api';
-import { boundingBox, polygonAreaSqFt, polygonEdgeLengthsFt, polygonToLocalFt } from '@/lib/geo';
+import { adaStallsNeeded, boundingBox, polygonAreaSqFt, polygonEdgeLengthsFt, polygonToLocalFt } from '@/lib/geo';
 import { fmtArea, fmtLand, fmtLength } from '@/lib/format';
 import { PALETTE_DEFAULTS, type PlanElementCategory, type ZoningPreset } from '@/lib/types';
-import { LengthField, SliderField } from '@/components/ui/Fields';
+import { LengthField, Segmented, SliderField } from '@/components/ui/Fields';
 import { CATEGORY_LABELS, TYPOLOGY_COLORS } from '@/components/plan/colors';
 
-type Tab = 'site' | 'units' | 'parking' | 'elements';
 
-const TABS: Array<{ id: Tab; label: string; icon: typeof LandPlot }> = [
+const TABS: Array<{ id: ControlsTab; label: string; icon: typeof LandPlot }> = [
   { id: 'site', label: 'Site', icon: LandPlot },
   { id: 'units', label: 'Units', icon: Building2 },
   { id: 'parking', label: 'Parking', icon: Car },
+  { id: 'finance', label: 'Finance', icon: Banknote },
   { id: 'elements', label: 'Elements', icon: Shapes },
 ];
 
 export function ControlsPanel() {
-  const [tab, setTab] = useState<Tab>('site');
+  const tab = useEditorStore((s) => s.controlsTab);
+  const setTab = useEditorStore((s) => s.setControlsTab);
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-4 border-b border-slate-200">
+      <div className="grid grid-cols-5 border-b border-slate-200">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -44,6 +46,7 @@ export function ControlsPanel() {
         {tab === 'site' && <SiteTab />}
         {tab === 'units' && <UnitsTab />}
         {tab === 'parking' && <ParkingTab />}
+        {tab === 'finance' && <FinanceTab />}
         {tab === 'elements' && <ElementsTab />}
       </div>
     </div>
@@ -192,12 +195,20 @@ function UnitsTab() {
           </div>
           <SliderField label="Share of mix" value={Math.round(t.mixRatio * 100)} min={0} max={100} suffix="%" onChange={(v) => updateTypology(t.id, { mixRatio: v / 100 })} />
           <div className="grid grid-cols-2 gap-3">
-            <LengthField system={unitSystem} label="Width" value={t.widthFt} min={12} max={100} onChange={(v) => updateTypology(t.id, { widthFt: v })} />
-            <LengthField system={unitSystem} label="Depth" value={t.depthFt} min={16} max={120} onChange={(v) => updateTypology(t.id, { depthFt: v })} />
+            <LengthField system={unitSystem} label="Width" value={t.widthFt} min={12} max={300} onChange={(v) => updateTypology(t.id, { widthFt: v })} />
+            <LengthField system={unitSystem} label="Depth" value={t.depthFt} min={16} max={160} onChange={(v) => updateTypology(t.id, { depthFt: v })} />
             <SliderField label="Stories" value={t.stories} min={1} max={12} onChange={(v) => updateTypology(t.id, { stories: v })} />
-            <SliderField label="Bedrooms" value={t.beds ?? 1} min={0} max={6} onChange={(v) => updateTypology(t.id, { beds: v })} />
+            <SliderField label="Beds / home" value={t.beds ?? 1} min={0} max={6} onChange={(v) => updateTypology(t.id, { beds: v })} />
           </div>
-          <LengthField system={unitSystem} label="Gap to neighbours" value={t.minNeighborSetbackFt} min={0} max={30} onChange={(v) => updateTypology(t.id, { minNeighborSetbackFt: v })} />
+          <SliderField
+            label="Homes per building"
+            value={t.unitsPerBuilding ?? 1}
+            min={1}
+            max={120}
+            onChange={(v) => updateTypology(t.id, { unitsPerBuilding: v })}
+            hint="1 for townhomes and houses; e.g. 12–40 for apartment buildings"
+          />
+          <LengthField system={unitSystem} label="Gap to neighbours" value={t.minNeighborSetbackFt} min={0} max={60} onChange={(v) => updateTypology(t.id, { minNeighborSetbackFt: v })} />
         </div>
       ))}
     </Section>
@@ -206,13 +217,35 @@ function UnitsTab() {
 
 function ParkingTab() {
   const params = useEditorStore((s) => s.params);
+  const metrics = useEditorStore((s) => s.metrics);
+  const required = metrics.requiredStalls ?? Math.ceil(metrics.unitCount * params.parkingStallsPerUnit);
   const setParams = useEditorStore((s) => s.setParams);
   const unitSystem = useEditorStore((s) => s.unitSystem);
   return (
     <>
       <Section title="Requirement">
-        <SliderField label="Stalls per unit" value={params.parkingStallsPerUnit} min={0} max={3} step={0.05} onChange={(v) => setParams({ parkingStallsPerUnit: v })} />
-        <SliderField label="Accessible (ADA) stalls" value={params.adaStallPct} min={0} max={10} step={0.5} suffix="%" onChange={(v) => setParams({ adaStallPct: v })} />
+        <SliderField label="Stalls per home" value={params.parkingStallsPerUnit} min={0} max={3} step={0.05} onChange={(v) => setParams({ parkingStallsPerUnit: v })} />
+      </Section>
+      <Section title="Accessible stalls">
+        <Segmented
+          value={params.adaMode ?? 'table'}
+          onChange={(v) => setParams({ adaMode: v })}
+          options={[
+            { value: 'table', label: 'ADA table', title: '2010 ADA Standards, table 208.2' },
+            { value: 'percent', label: 'Percentage' },
+          ]}
+        />
+        {(params.adaMode ?? 'table') === 'percent' ? (
+          <SliderField label="Accessible stalls" value={params.adaStallPct} min={0} max={10} step={0.5} suffix="%" onChange={(v) => setParams({ adaStallPct: v })} />
+        ) : (
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            {required} required stalls → <b className="text-slate-700">{adaStallsNeeded(required, params)}</b> accessible, at least{' '}
+            {Math.ceil(adaStallsNeeded(required, params) / 6)} van-accessible (2010 ADA Standards 208.2). Canadian and residential rules can differ.
+          </p>
+        )}
+      </Section>
+      <Section title="EV charging">
+        <SliderField label="EV-ready stalls" value={params.evReadyPct ?? 0} min={0} max={100} step={1} suffix="%" onChange={(v) => setParams({ evReadyPct: v })} hint="Share of required stalls with a charger or conduit. Many US and Canadian codes now set 10–20%+." />
       </Section>
       <Section title="Stall geometry">
         <LengthField system={unitSystem} label="Stall width" value={params.parkingStallWidthFt ?? 9} min={7.5} max={11} step={0.5} onChange={(v) => setParams({ parkingStallWidthFt: v })} />

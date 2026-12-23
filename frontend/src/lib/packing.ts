@@ -9,7 +9,9 @@ import type {
   UnitTypology,
 } from './types';
 import {
+  adaStallsNeeded,
   boundingBox,
+  dwellingsPerBuilding,
   insetBounds,
   pointInPolygon,
   polygonAreaSqFt,
@@ -44,22 +46,47 @@ export function flexLabel(use: FlexUse): string {
   }
 }
 
-/**
- * Deterministic, zoning-aware packing:
- *  1. place fixed-size units in rows inside the setback envelope (north band),
- *     stopping before lot coverage or FAR would exceed the zoning maximums;
- *  2. lay a double-loaded parking field in the south band for the required stalls;
- *  3. mark leftover pockets as flex plots.
- * Pure and fast enough to re-run on every slider change in the browser.
- */
-export function packSitePlan(input: {
+type PackInput = {
   boundary: GeoPolygon;
   centroid: GeoPoint;
   params: SiteParams;
   typologies: UnitTypology[];
   proposal?: LayoutProposal | null;
   targetUnits?: number;
-}): PlanElement[] {
+};
+
+/** Parking/building splits tried by packSitePlan (share of the buildable depth used for parking). */
+const PARKING_SHARES = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75];
+
+/**
+ * Deterministic, zoning-aware packing:
+ *  1. place fixed-size buildings in rows inside the setback envelope (north band),
+ *     stopping before lot coverage or FAR would exceed the zoning maximums;
+ *  2. lay a double-loaded parking field in the south band for the required stalls;
+ *  3. mark leftover pockets as flex plots.
+ * Without an AI proposal it tries several parking/building splits and keeps the one that
+ * houses the most fully-parked dwellings. Fast enough to re-run on every slider change.
+ */
+export function packSitePlan(input: PackInput): PlanElement[] {
+  if (input.proposal?.buildingZones?.length) return packOnce(input).elements;
+  const ratio = input.params.parkingStallsPerUnit;
+  const score = (r: PackResult) =>
+    ratio > 0 ? Math.min(r.dwellings, Math.floor(r.stalls / ratio + 1e-9)) : r.dwellings;
+  let best = packOnce(input);
+  // No parking required (e.g. houses with driveways): also try giving the whole site to buildings.
+  for (const share of ratio > 0 ? PARKING_SHARES : [0, ...PARKING_SHARES]) {
+    const r = packOnce(input, share);
+    const a = score(r);
+    const b = score(best);
+    // More parked homes wins; on a tie prefer the plan whose parking fully covers its homes.
+    if (a > b || (a === b && r.dwellings === a && best.dwellings !== b)) best = r;
+  }
+  return best.elements;
+}
+
+type PackResult = { elements: PlanElement[]; dwellings: number; stalls: number };
+
+function packOnce(input: PackInput, parkingShareOverride?: number): PackResult {
   const { boundary, centroid, params, typologies } = input;
   const STALL_W = params.parkingStallWidthFt || 9;
   const STALL_D = params.parkingStallDepthFt || 18;
@@ -95,7 +122,8 @@ export function packSitePlan(input: {
   const targetUnits = Math.min(MAX_UNITS, input.targetUnits ?? estimated);
 
   // Parking band size follows parking demand: deeper band for higher ratios
-  const parkingShare = Math.min(0.55, Math.max(0.25, 0.22 + params.parkingStallsPerUnit * 0.1));
+  const parkingShare =
+    parkingShareOverride ?? Math.min(0.55, Math.max(0.25, 0.22 + params.parkingStallsPerUnit * 0.1));
   const parkingBandTop = buildable.minY + buildD * parkingShare;
   const unitBand = {
     minX: buildable.minX,
@@ -123,7 +151,8 @@ export function packSitePlan(input: {
   let footprint = 0;
   let gfa = 0;
 
-  let unitsPlaced = 0;
+  let unitsPlaced = 0; // buildings
+  let dwellingsPlaced = 0;
   const quota = sorted.map((t) => ({
     typo: t,
     count: Math.max(1, Math.round((t.mixRatio / totalMix) * targetUnits)),
@@ -180,6 +209,7 @@ export function packSitePlan(input: {
           placedBy.set(t.id, (placedBy.get(t.id) || 0) + 1);
           q.count -= 1;
           unitsPlaced += 1;
+          dwellingsPlaced += dwellingsPerBuilding(t);
           footprint += area;
           gfa += area * t.stories;
           rowHeight = Math.max(rowHeight, t.depthFt);
@@ -198,9 +228,10 @@ export function packSitePlan(input: {
   }
 
   // Parking: double-loaded aisles, repeated until demand is met or the band is full
-  const requiredStalls = Math.ceil(unitsPlaced * params.parkingStallsPerUnit);
-  const adaNeeded =
-    requiredStalls > 0 ? Math.max(1, Math.ceil((requiredStalls * params.adaStallPct) / 100)) : 0;
+  const requiredStalls = Math.ceil(dwellingsPlaced * params.parkingStallsPerUnit);
+  const adaNeeded = adaStallsNeeded(requiredStalls, params);
+  const evNeeded = Math.ceil((requiredStalls * (params.evReadyPct ?? 0)) / 100 - 1e-9);
+  let ev = 0;
   let stalls = 0;
   let ada = 0;
 
@@ -239,11 +270,14 @@ export function packSitePlan(input: {
             if (x + STALL_W * 1.6 > pz.xFt + pz.widthFt) continue;
           }
           const w = isAda ? STALL_W * 1.6 : STALL_W;
+          // EV-ready stalls sit next to the accessible ones, closest to the buildings' entry aisle
+          const isEv = !isAda && ev < evNeeded;
+          if (isEv) ev += 1;
           elements.push({
             id: newId(),
-            type: isAda ? 'ada_stall' : 'parking_stall',
+            type: isAda ? 'ada_stall' : isEv ? 'ev_stall' : 'parking_stall',
             category: 'parking',
-            label: isAda ? 'ADA Stall' : 'Parking Stall',
+            label: isAda ? 'ADA Stall' : isEv ? 'EV-ready Stall' : 'Parking Stall',
             xFt: x,
             yFt: rowY,
             widthFt: w,
@@ -273,6 +307,18 @@ export function packSitePlan(input: {
           visible: true,
         });
       }
+    }
+  }
+
+  // Not enough room for the required parking: drop the last-placed buildings until the
+  // stalls cover the homes, so the plan stays compliant instead of over-promising units.
+  if (params.parkingStallsPerUnit > 0) {
+    while (dwellingsPlaced > 0 && Math.ceil(dwellingsPlaced * params.parkingStallsPerUnit) > stalls) {
+      const idx = elements.map((e) => e.category).lastIndexOf('building');
+      if (idx < 0) break;
+      const [removed] = elements.splice(idx, 1);
+      placedRects.pop();
+      dwellingsPlaced -= dwellingsPerBuilding(sorted.find((t) => t.id === removed.typologyId));
     }
   }
 
@@ -322,5 +368,5 @@ export function packSitePlan(input: {
   }
 
   elements.push(...candidateFlex.slice(0, 12));
-  return elements;
+  return { elements, dwellings: dwellingsPlaced, stalls };
 }

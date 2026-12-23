@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuid } from 'uuid';
@@ -12,6 +12,11 @@ import {
   ProjectDocument,
   SiteParams,
   UnitTypology,
+  DEAL_STATUSES,
+  DEFAULT_FINANCE,
+  FinanceInputs,
+  PlanScheme,
+  DealStatus
 } from '../common/types';
 import { computeMetrics, demoParcelPolygon, polygonCentroid } from '../common/geo';
 import { packSitePlan } from '../packing/packing.engine';
@@ -27,7 +32,13 @@ export type ProjectPatch = Partial<{
   typologies: UnitTypology[];
   elements: PlanElement[];
   autoPlan: boolean;
+  finance: FinanceInputs;
+  schemes: PlanScheme[];
+  status: DealStatus;
 }>;
+
+/** Saved schemes include whole layouts, so keep the list bounded. */
+export const MAX_SCHEMES = 12;
 
 const PATCHABLE_KEYS: Array<keyof ProjectPatch> = [
   'name',
@@ -38,6 +49,9 @@ const PATCHABLE_KEYS: Array<keyof ProjectPatch> = [
   'typologies',
   'elements',
   'autoPlan',
+  'finance',
+  'schemes',
+  'status',
 ];
 
 function toDocument(record: ProjectRecord): ProjectDocument {
@@ -64,6 +78,8 @@ export class ProjectsService {
     const filter = userId ? { orgId, userId } : { orgId };
     const records = await this.projects
       .find(filter)
+      // Saved schemes and comments can be large and the list view never shows them
+      .select('-schemes -comments')
       .sort({ updatedAt: -1 })
       .lean<ProjectRecord[]>();
     return records.map(toDocument);
@@ -86,6 +102,7 @@ export class ProjectsService {
     typologies?: UnitTypology[];
     elements?: PlanElement[];
     autoPlan?: boolean;
+    finance?: FinanceInputs;
   }): Promise<ProjectDocument> {
     const centroid =
       input.centroid ||
@@ -108,6 +125,9 @@ export class ProjectsService {
       typologies,
       elements,
       autoPlan: input.autoPlan ?? true,
+      finance: { ...DEFAULT_FINANCE, ...(input.finance || {}) },
+      schemes: [],
+      status: 'active',
       metrics: computeMetrics(boundary, centroid, elements, params, typologies),
       comments: [],
     });
@@ -136,6 +156,12 @@ export class ProjectsService {
 
   async update(id: string, orgId: string, patch: ProjectPatch): Promise<ProjectDocument> {
     const existing = await this.get(id, orgId);
+    if (patch.status !== undefined && !DEAL_STATUSES.includes(patch.status)) {
+      throw new BadRequestException(`status must be one of: ${DEAL_STATUSES.join(', ')}`);
+    }
+    if (patch.schemes !== undefined && (!Array.isArray(patch.schemes) || patch.schemes.length > MAX_SCHEMES)) {
+      throw new BadRequestException(`A plan can keep at most ${MAX_SCHEMES} saved schemes`);
+    }
 
     const $set: Record<string, unknown> = {};
     for (const key of PATCHABLE_KEYS) {

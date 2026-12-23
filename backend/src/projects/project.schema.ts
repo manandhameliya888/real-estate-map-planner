@@ -34,6 +34,9 @@ export const ProjectSchema = new Schema(
     elements: { type: [Schema.Types.Mixed], default: [] },
     metrics: { type: Schema.Types.Mixed, required: true },
     autoPlan: { type: Boolean },
+    finance: { type: Schema.Types.Mixed },
+    schemes: { type: [Schema.Types.Mixed], default: [] },
+    status: { type: String, enum: ['active', 'paused', 'won', 'lost', 'completed'], default: 'active' },
     comments: { type: [Schema.Types.Mixed], default: [] },
   },
   {

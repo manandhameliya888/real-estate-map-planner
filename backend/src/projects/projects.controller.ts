@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ProjectPatch, ProjectsService } from './projects.service';
-import { GeoPoint, GeoPolygon, SiteParams, UnitTypology } from '../common/types';
+import { GeoPoint, GeoPolygon, SiteParams, FinanceInputs, UnitTypology } from '../common/types';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller('projects')
@@ -39,6 +39,7 @@ export class ProjectsController {
       centroid?: GeoPoint;
       params?: SiteParams;
       typologies?: UnitTypology[];
+      finance?: FinanceInputs;
     },
   ) {
     return this.projects.create({
@@ -48,6 +49,7 @@ export class ProjectsController {
       centroid: body.centroid,
       params: body.params,
       typologies: body.typologies,
+      finance: body.finance,
       orgId: user.orgId,
       userId: user.userId,
     });

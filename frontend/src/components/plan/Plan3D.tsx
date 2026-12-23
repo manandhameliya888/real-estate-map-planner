@@ -176,7 +176,7 @@ function ElementMesh({
   const color = elementColor(el, typologies);
   const corners = useMemo(() => elementCorners(el), [el]);
   const geom = useMemo(() => footprintGeometry(corners, height), [corners, height]);
-  const isStall = el.type === 'parking_stall' || el.type === 'ada_stall' || el.type === 'guest_parking';
+  const isStall = el.type === 'parking_stall' || el.type === 'ada_stall' || el.type === 'ev_stall' || el.type === 'guest_parking';
   const isUnit = el.type === 'unit';
 
   // Parking stalls: asphalt plus a painted stripe along one side
@@ -216,7 +216,7 @@ function ElementMesh({
     >
       <mesh geometry={geom} rotation={ROT_X} castShadow={isUnit || height > 2} receiveShadow>
         <meshStandardMaterial
-          color={isStall ? (el.type === 'ada_stall' ? '#3b82f6' : '#4b5563') : color}
+          color={isStall ? (el.type === 'ada_stall' ? '#3b82f6' : el.type === 'ev_stall' ? '#16a34a' : '#4b5563') : color}
           emissive={selected ? '#facc15' : '#000000'}
           emissiveIntensity={selected ? 0.45 : 0}
           roughness={isUnit ? 0.65 : 0.95}

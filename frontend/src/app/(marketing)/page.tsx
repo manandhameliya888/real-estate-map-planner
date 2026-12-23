@@ -3,10 +3,12 @@ import {
   ArrowRight,
   Box,
   Building2,
+  Banknote,
   Car,
   Check,
   FileDown,
   Globe2,
+  Layers,
   LandPlot,
   Map as MapIcon,
   MousePointerClick,
@@ -17,9 +19,11 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import { NavBar } from '@/components/landing/NavBar';
-import { LiveDemo } from '@/components/landing/LiveDemo';
-import { Logo } from '@/components/brand/Logo';
+import { HeroVisual } from '@/components/landing/HeroVisual';
+import { DemoShowcase } from '@/components/landing/DemoShowcase';
+import { PRODUCTS, TOOLS, TYPOLOGIES } from '@/content/site';
+import { PRODUCT_ICONS, TOOL_ICONS, TYPOLOGY_ICONS } from '@/components/site/icons';
+import { StatusBadge } from '@/components/site/StatusBadge';
 
 const FEATURES = [
   {
@@ -50,7 +54,17 @@ const FEATURES = [
   {
     icon: Car,
     title: 'Parking that adds up',
-    body: 'Double-loaded parking with accessible stalls, configurable stall size and aisle width, and a running provided-vs-required count.',
+    body: 'Double-loaded parking with ADA-table accessible stalls (incl. van spaces), EV-ready stalls, configurable stall size and a provided-vs-required count.',
+  },
+  {
+    icon: Banknote,
+    title: 'Live costs and returns',
+    body: 'Land, hard, parking, sitework, soft and financing costs plus rents per unit type give total cost, NOI, yield on cost and profit for every layout.',
+  },
+  {
+    icon: Layers,
+    title: 'Options and schemes',
+    body: 'Generate ranked alternatives (sort by yield, profit, homes or beds; filter to compliant ones) and save up to 12 schemes to compare side by side.',
   },
   {
     icon: Globe2,
@@ -59,15 +73,14 @@ const FEATURES = [
   },
   {
     icon: FileDown,
-    title: 'Deal sheet in one click',
-    body: 'Export a PDF summary with the site plan and key numbers to share with partners, lenders or landowners.',
+    title: 'Export to CAD, 3D, PDF and Excel',
+    body: 'DXF for AutoCAD and Revit, a glTF 3D model, a CSV of yield and pro forma, and a PDF with a true-scale site plan for partners and lenders.',
   },
 ];
 
 export default function LandingPage() {
   return (
     <div className="bg-white text-slate-900">
-      <NavBar />
 
       {/* HERO */}
       <section className="relative overflow-hidden bg-slate-950 text-white">
@@ -97,16 +110,29 @@ export default function LandingPage() {
                 Start planning free <ArrowRight size={16} />
               </Link>
               <a href="#demo" className="rounded-lg border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 hover:border-slate-500">
-                Try the live demo
+                See it in action
               </a>
             </div>
           </div>
 
-          <div id="demo" className="mx-auto mt-14 max-w-6xl scroll-mt-24">
-            <LiveDemo />
-            <p className="mt-3 text-center text-xs text-slate-500">
-              This is the real planner running in your browser — every slider re-plans the site instantly.
+          <div className="mx-auto mt-14 max-w-6xl">
+            <HeroVisual />
+          </div>
+        </div>
+      </section>
+
+      {/* SEE IT IN ACTION */}
+      <section id="demo" className="scroll-mt-16 bg-slate-50 py-24">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-sm font-bold uppercase tracking-wider text-teal-600">See it in action</p>
+            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Not a video — the real planner, right here</h2>
+            <p className="mt-4 text-slate-600">
+              Follow the four steps or jump in. Everything below runs in your browser on a demo parcel: drag, slide and download.
             </p>
+          </div>
+          <div className="mt-12">
+            <DemoShowcase />
           </div>
         </div>
       </section>
@@ -124,7 +150,7 @@ export default function LandingPage() {
               true-scale answer to “how much can I build here?” before you spend on design.
             </p>
           </div>
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {FEATURES.map((f) => (
               <div key={f.title} className="rounded-xl border border-slate-200 p-5 transition hover:border-teal-300 hover:shadow-sm">
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
@@ -151,7 +177,8 @@ export default function LandingPage() {
               icon={MapIcon}
               title="Map"
               points={[
-                'Free Esri satellite imagery + OpenStreetMap streets',
+                'Free satellite, streets and topographic base maps',
+                'Terrain hillshade and US wetlands (USFWS) overlays',
                 'Draw polygons or rectangles; drag corners to resize',
                 'Live side-length labels for sizing',
                 'Your plan drawn on top of the real site',
@@ -197,7 +224,7 @@ export default function LandingPage() {
             {[
               { n: 1, icon: LandPlot, t: 'Outline your plot', b: 'Search the address, then draw the parcel on the satellite map. See its exact area and side lengths as you go.' },
               { n: 2, icon: SlidersHorizontal, t: 'Set the rules', b: 'Pick a zoning preset or enter setbacks, height, coverage, FAR and parking. Choose your unit types and mix.' },
-              { n: 3, icon: Sparkles, t: 'Plan, tweak, export', b: 'PlotPlanner packs the site instantly. Fine-tune in 2D or 3D, check the yield, and export a PDF deal sheet.' },
+              { n: 3, icon: Sparkles, t: 'Plan, tweak, export', b: 'PlotPlanner packs the site instantly. Fine-tune in 2D or 3D, check yield and returns, then export to PDF, CAD or 3D.' },
             ].map((s) => (
               <li key={s.n} className="relative rounded-xl border border-slate-200 p-6">
                 <span className="absolute right-5 top-5 font-display text-5xl font-bold text-slate-100">{s.n}</span>
@@ -209,65 +236,105 @@ export default function LandingPage() {
           </ol>
           <div className="mt-12 grid gap-4 rounded-2xl bg-slate-900 p-8 text-white sm:grid-cols-2 lg:grid-cols-4">
             {[
-              ['Developers', 'Screen sites before you pay for design.'],
-              ['Brokers', 'Show sellers and buyers what a site can hold.'],
-              ['Architects', 'Start schematic design from a real test fit.'],
-              ['Landowners', 'Understand the value of your land.'],
-            ].map(([who, what]) => (
-              <div key={who}>
-                <div className="font-semibold text-teal-300">{who}</div>
+              ['Developers', 'Screen sites before you pay for design.', 'developers'],
+              ['Brokers', 'Show sellers and buyers what a site can hold.', 'brokers'],
+              ['Architects', 'Start schematic design from a real test fit.', 'architects'],
+              ['Municipalities', 'Find the housing capacity in public land.', 'municipalities'],
+            ].map(([who, what, slug]) => (
+              <Link key={who} href={`/solutions/roles/${slug}`} className="group">
+                <div className="flex items-center gap-1 font-semibold text-teal-300">
+                  {who} <ArrowRight size={14} className="opacity-0 transition group-hover:opacity-100" />
+                </div>
                 <div className="mt-1 text-sm text-slate-300">{what}</div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* PRICING */}
+      {/* EXPLORE: products, typologies, free tools, pricing */}
       <section id="pricing" className="scroll-mt-16 bg-slate-50 py-24">
-        <div className="mx-auto max-w-5xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-bold uppercase tracking-wider text-teal-600">Pricing</p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Free while we’re in beta</h2>
-            <p className="mt-4 text-slate-600">Create an account and plan as many sites as you like. Paid plans with advanced features are on the way.</p>
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="text-sm font-bold uppercase tracking-wider text-teal-600">Product</p>
+              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">One account, the whole toolkit</h2>
+            </div>
+            <Link href="/product" className="inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:underline">
+              Compare products <ArrowRight size={14} />
+            </Link>
           </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl border-2 border-teal-500 bg-white p-8 shadow-sm">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold">Free</h3>
-                <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700">Available now</span>
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {PRODUCTS.map((p) => {
+              const Icon = PRODUCT_ICONS[p.slug];
+              return (
+                <Link key={p.slug} href={`/product/${p.slug}`} className="group flex gap-4 rounded-xl bg-white p-5 ring-1 ring-slate-200 hover:ring-teal-300">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
+                    <Icon size={20} />
+                  </span>
+                  <span>
+                    <span className="flex items-center gap-2 font-semibold group-hover:text-teal-700">
+                      {p.name} <StatusBadge status={p.status} />
+                    </span>
+                    <span className="mt-1 block text-sm text-slate-500">{p.menu}</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="mt-16 grid gap-10 lg:grid-cols-2">
+            <div>
+              <h3 className="font-display text-xl font-bold">Start from your building type</h3>
+              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {TYPOLOGIES.map((t) => {
+                  const Icon = TYPOLOGY_ICONS[t.slug];
+                  return (
+                    <Link key={t.slug} href={`/solutions/typologies/${t.slug}`} className="group flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 text-sm font-semibold ring-1 ring-slate-200 hover:ring-teal-300">
+                      <Icon size={16} className="shrink-0 text-slate-600 group-hover:text-teal-600" />
+                      <span className="truncate">{t.name}</span>
+                      {t.status === 'roadmap' && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" title="On the roadmap" />}
+                    </Link>
+                  );
+                })}
               </div>
-              <div className="mt-4 font-display text-4xl font-bold">
-                $0<span className="text-base font-medium text-slate-500"> / month</span>
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-bold">Free calculators, no sign-up</h3>
+              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                {TOOLS.slice(0, 6).map((t) => {
+                  const Icon = TOOL_ICONS[t.slug];
+                  return (
+                    <Link key={t.slug} href={`/resources/tools/${t.slug}`} className="group flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 text-sm font-semibold ring-1 ring-slate-200 hover:ring-teal-300">
+                      <Icon size={16} className="shrink-0 text-teal-600" />
+                      <span className="truncate group-hover:text-teal-700">{t.title.replace(/ Calculator$/, '')}</span>
+                    </Link>
+                  );
+                })}
               </div>
-              <ul className="mt-6 space-y-2.5 text-sm text-slate-700">
-                {['Unlimited plans', 'Free satellite map sizing', 'Generative layouts with live adjustment', '2D editor + 3D massing & sun', 'Live yield and zoning checks', 'PDF deal sheet export', 'Imperial & metric'].map((x) => (
-                  <li key={x} className="flex gap-2">
-                    <Check size={16} className="mt-0.5 shrink-0 text-teal-600" /> {x}
-                  </li>
-                ))}
-              </ul>
-              <Link href="/signup" className="mt-8 flex w-full items-center justify-center gap-2 rounded-lg bg-teal-500 py-3 text-sm font-semibold text-white hover:bg-teal-400">
-                Create free account <ArrowRight size={16} />
+              <Link href="/resources" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:underline">
+                All free tools <ArrowRight size={14} />
               </Link>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-8">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold">Pro</h3>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">Coming soon</span>
-              </div>
-              <p className="mt-4 text-sm text-slate-500">Planned for paid plans:</p>
-              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
-                {['Official parcel boundaries & zoning data', 'Pro forma: costs, rents, returns', 'CAD (DXF) and Revit export', 'More building types: podium, garden, industrial', 'Team workspaces and sharing', 'Housing-reform & incentive calculators'].map((x) => (
-                  <li key={x} className="flex gap-2">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" /> {x}
-                  </li>
-                ))}
-              </ul>
+          </div>
+
+          <div className="mt-16 flex flex-col items-start justify-between gap-6 rounded-2xl border-2 border-teal-500 bg-white p-8 md:flex-row md:items-center">
+            <div>
+              <h3 className="font-display text-2xl font-bold">Free while we’re in beta</h3>
+              <p className="mt-2 text-slate-600">Every feature that exists today, unlimited plans, no credit card.</p>
+            </div>
+            <div className="flex gap-3">
+              <Link href="/signup" className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-400">
+                Create free account <ArrowRight size={16} />
+              </Link>
+              <Link href="/pricing" className="rounded-lg border border-slate-300 px-5 py-3 text-sm font-semibold hover:bg-slate-50">
+                See pricing
+              </Link>
             </div>
           </div>
         </div>
       </section>
+
 
       {/* CTA */}
       <section className="bg-slate-950 py-20 text-white">
@@ -280,16 +347,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 py-10">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <Logo />
-          <p className="max-w-xl text-xs leading-relaxed">
-            PlotPlanner produces preliminary test fits for feasibility only. Zoning presets are examples — always verify
-            requirements with the local jurisdiction. Imagery © Esri and contributors; map data © OpenStreetMap contributors.
-          </p>
-          <p>© {new Date().getFullYear()} PlotPlanner</p>
-        </div>
-      </footer>
     </div>
   );
 }

@@ -15,7 +15,8 @@ import {
   polygonToLocalFt,
 } from '@/lib/geo';
 import { fmtArea, fmtLand, fmtLength, fromDisplayLength, lengthUnit, type UnitSystem } from '@/lib/format';
-import { DEFAULT_SITE_PARAMS, type GeoPolygon, type ZoningPreset } from '@/lib/types';
+import { type GeoPolygon, type ZoningPreset } from '@/lib/types';
+import { PLAN_TEMPLATES, findTemplate, templateParams } from '@/lib/templates';
 import type { ParcelMapHandle } from '@/components/map/ParcelMap';
 import { LogoMark } from '@/components/brand/Logo';
 import { Segmented } from '@/components/ui/Fields';
@@ -50,8 +51,13 @@ export default function NewPlanPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [templateId, setTemplateId] = useState('townhomes');
+
   useEffect(() => {
     api.zoningPresets().then(setPresets).catch(() => undefined);
+    // Typology pages link here as /app/new?template=garden
+    const fromUrl = findTemplate(new URLSearchParams(window.location.search).get('template'));
+    if (fromUrl) setTemplateId(fromUrl.id);
   }, []);
 
   const stats = useMemo(() => {
@@ -101,15 +107,19 @@ export default function NewPlanPage() {
     setCreating(true);
     setError(null);
     const preset = presets.find((p) => p.id === presetId);
+    const template = findTemplate(templateId) ?? PLAN_TEMPLATES[0];
+    const templateDefaults = templateParams(template);
     try {
       const doc = await api.createProject({
         name: name.trim() || 'Untitled plan',
         address: address || undefined,
         boundary,
         centroid: polygonCentroid(boundary),
+        typologies: template.typologies.map((t) => ({ ...t })),
+        // Building-type defaults first; a chosen zoning preset overrides the zoning limits.
         params: preset
           ? {
-              ...DEFAULT_SITE_PARAMS,
+              ...templateDefaults,
               zoningDistrict: `${preset.jurisdiction} ${preset.district}`,
               frontSetbackFt: preset.frontSetbackFt,
               sideSetbackFt: preset.sideSetbackFt,
@@ -119,7 +129,7 @@ export default function NewPlanPage() {
               maxFar: preset.maxFar,
               parkingStallsPerUnit: preset.parkingStallsPerUnit,
             }
-          : undefined,
+          : templateDefaults,
       });
       router.push(`/app/project/${doc.id}`);
     } catch (err) {
@@ -265,6 +275,17 @@ export default function NewPlanPage() {
             <label className="block text-xs font-medium text-slate-600">
               Plan name
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Elm St infill" className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-teal-500 focus:outline-none" />
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Building type
+              <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
+                {PLAN_TEMPLATES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-[11px] font-normal text-slate-400">{findTemplate(templateId)?.summary}</span>
             </label>
             <label className="block text-xs font-medium text-slate-600">
               Zoning (optional)

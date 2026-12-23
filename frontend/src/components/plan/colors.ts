@@ -6,6 +6,7 @@ export const TYPOLOGY_COLORS = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#08
 const TYPE_COLORS: Record<string, string> = {
   parking_stall: '#64748b',
   ada_stall: '#0284c7',
+  ev_stall: '#16a34a',
   guest_parking: '#475569',
   drive_aisle: '#334155',
   flex_plot: '#86efac',

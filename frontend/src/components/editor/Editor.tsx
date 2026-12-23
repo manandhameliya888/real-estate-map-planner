@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   Cloud,
   CloudOff,
-  FileDown,
   Loader2,
   Map as MapIcon,
   Redo2,
@@ -19,12 +18,12 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useEditorStore } from '@/lib/store';
-import { api } from '@/lib/api';
 import { LogoMark } from '@/components/brand/Logo';
 import { Segmented } from '@/components/ui/Fields';
 import { UserMenu } from '@/components/app/UserMenu';
 import { ControlsPanel } from './ControlsPanel';
 import { YieldPanel } from './YieldPanel';
+import { ExportMenu, OptionsButton, SchemesButton, StatusSelect } from './PlanTools';
 
 const Plan2D = dynamic(() => import('@/components/plan/Plan2D').then((m) => m.Plan2D), {
   ssr: false,
@@ -86,7 +85,6 @@ export function Editor() {
 }
 
 function TopBar() {
-  const projectId = useEditorStore((s) => s.projectId);
   const name = useEditorStore((s) => s.name);
   const setName = useEditorStore((s) => s.setName);
   const autoPlan = useEditorStore((s) => s.autoPlan);
@@ -104,7 +102,6 @@ function TopBar() {
   const setUnitSystem = useEditorStore((s) => s.setUnitSystem);
   const error = useEditorStore((s) => s.error);
   const clearError = useEditorStore((s) => s.clearError);
-  const [exporting, setExporting] = useState(false);
 
   return (
     <>
@@ -114,12 +111,13 @@ function TopBar() {
           <LogoMark size={24} />
         </Link>
         <input
-          className="w-64 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold hover:border-slate-700 focus:border-teal-500 focus:bg-slate-800 focus:outline-none"
+          className="w-52 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold hover:border-slate-700 focus:border-teal-500 focus:bg-slate-800 focus:outline-none"
           value={name}
           onChange={(e) => setName(e.target.value)}
           aria-label="Plan name"
         />
         <SaveIndicator state={saveState} onRetry={save} />
+        <StatusSelect />
 
         <div className="ml-auto flex items-center gap-2">
           <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-800" title="Re-plan instantly whenever an input changes">
@@ -141,6 +139,8 @@ function TopBar() {
           >
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} AI layout
           </button>
+          <OptionsButton />
+          <SchemesButton />
           <div className="mx-1 h-5 w-px bg-slate-700" />
           <button type="button" onClick={undo} disabled={!canUndo} className="rounded-md p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30" title="Undo (Ctrl+Z)">
             <Undo2 size={16} />
@@ -157,25 +157,7 @@ function TopBar() {
               { value: 'metric', label: 'm', title: 'Metric (m, hectares)' },
             ]}
           />
-          <button
-            type="button"
-            disabled={!projectId || exporting}
-            onClick={async () => {
-              if (!projectId) return;
-              setExporting(true);
-              try {
-                await save();
-                await api.downloadPdf(projectId, `${name.replace(/[^\w-]+/g, '_') || 'plan'}.pdf`);
-              } catch (e) {
-                useEditorStore.setState({ error: e instanceof Error ? e.message : String(e) });
-              } finally {
-                setExporting(false);
-              }
-            }}
-            className="flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"
-          >
-            {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} PDF
-          </button>
+          <ExportMenu />
           <UserMenu dark />
         </div>
       </header>

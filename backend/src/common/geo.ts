@@ -1,5 +1,7 @@
 // NOTE: this file is shared verbatim with frontend/src/lib/geo.ts — keep them identical.
 import type {
+  FinanceResult,
+  FinanceInputs,
   GeoPoint,
   GeoPolygon,
   PlanElement,
@@ -178,6 +180,95 @@ export function elementBounds(el: PlanElement) {
   return boundingBox(elementCorners(el));
 }
 
+/**
+ * Minimum accessible parking spaces for a parking facility, 2010 ADA Standards Table 208.2.
+ * (Residential, medical and some other facilities have extra rules — see 208.2.1–208.2.3.)
+ */
+export function adaRequired(totalSpaces: number): number {
+  const t = Math.max(0, Math.floor(totalSpaces));
+  if (t === 0) return 0;
+  if (t <= 25) return 1;
+  if (t <= 50) return 2;
+  if (t <= 75) return 3;
+  if (t <= 100) return 4;
+  if (t <= 150) return 5;
+  if (t <= 200) return 6;
+  if (t <= 300) return 7;
+  if (t <= 400) return 8;
+  if (t <= 500) return 9;
+  if (t <= 1000) return Math.ceil(t * 0.02);
+  return 20 + Math.ceil((t - 1000) / 100);
+}
+
+/** Accessible stalls a plan needs, by the plan's chosen method. */
+export function adaStallsNeeded(requiredStalls: number, params: Pick<SiteParams, 'adaMode' | 'adaStallPct'>): number {
+  if (requiredStalls <= 0) return 0;
+  if ((params.adaMode ?? 'table') === 'table') return adaRequired(requiredStalls);
+  return Math.max(1, Math.ceil((requiredStalls * params.adaStallPct) / 100));
+}
+
+/**
+ * Live development pro forma for a plan: costs from floor area, stalls and land; income from
+ * homes per building type. Back-of-the-envelope — no lease-up, phasing or debt sizing.
+ */
+export function computeFinance(
+  metrics: Pick<ProjectMetrics, 'unitCount' | 'unitMix' | 'gfaSqFt' | 'parkingStalls' | 'siteAreaSqFt'>,
+  typologies: UnitTypology[],
+  f: FinanceInputs,
+): FinanceResult {
+  const hard = metrics.gfaSqFt * f.hardCostPerSf;
+  const parking = metrics.parkingStalls * f.parkingCostPerStall;
+  const sitework = metrics.siteAreaSqFt * f.siteworkPerSf;
+  const base = hard + parking + sitework;
+  const soft = base * (f.softCostPct / 100);
+  const contingency = base * (f.contingencyPct / 100);
+  const beforeFinancing = f.landCost + base + soft + contingency;
+  const financing = beforeFinancing * (f.financingPct / 100);
+  const totalCost = beforeFinancing + financing;
+
+  let grossRent = 0;
+  let counted = 0;
+  for (const t of typologies) {
+    const homes = metrics.unitMix[t.id] || 0;
+    grossRent += homes * (t.rentMonthly ?? f.defaultRentMonthly) * 12;
+    counted += homes;
+  }
+  // Homes not tied to a typology (e.g. hand-placed) earn the default rent
+  grossRent += Math.max(0, metrics.unitCount - counted) * f.defaultRentMonthly * 12;
+  const other = metrics.unitCount * f.otherIncomeMonthly * 12;
+  const egi = (grossRent + other) * (1 - f.vacancyPct / 100);
+  const opex = metrics.unitCount * f.opexPerUnitYear;
+  const noi = egi - opex;
+  const yieldOnCost = totalCost > 0 ? noi / totalCost : 0;
+  const value = f.capRatePct > 0 ? noi / (f.capRatePct / 100) : 0;
+  const profit = value - totalCost;
+  return {
+    hard,
+    parking,
+    sitework,
+    soft,
+    contingency,
+    financing,
+    land: f.landCost,
+    totalCost,
+    costPerUnit: metrics.unitCount > 0 ? totalCost / metrics.unitCount : 0,
+    grossRent,
+    egi,
+    opex,
+    noi,
+    yieldOnCost,
+    value,
+    profit,
+    margin: totalCost > 0 ? profit / totalCost : 0,
+    spreadBps: (yieldOnCost - f.capRatePct / 100) * 10_000,
+  };
+}
+
+/** Dwelling units in one building of a typology (at least 1). */
+export function dwellingsPerBuilding(typo?: Pick<UnitTypology, 'unitsPerBuilding'>): number {
+  return Math.max(1, Math.round(typo?.unitsPerBuilding ?? 1));
+}
+
 export function computeMetrics(
   boundary: GeoPolygon,
   centroid: GeoPoint,
@@ -204,13 +295,16 @@ export function computeMetrics(
   let gfaSqFt = 0;
   let bedCount = 0;
   const tooTall = new Set<string>();
+  let unitCount = 0;
   for (const b of buildings) {
     const key = b.typologyId || b.label;
-    unitMix[key] = (unitMix[key] || 0) + 1;
     const typo = typologies.find((t) => t.id === b.typologyId);
+    const dwellings = dwellingsPerBuilding(typo);
+    unitMix[key] = (unitMix[key] || 0) + dwellings;
+    unitCount += dwellings;
     const stories = typo?.stories ?? 1;
     gfaSqFt += b.widthFt * b.depthFt * stories;
-    bedCount += typo?.beds ?? 1;
+    bedCount += (typo?.beds ?? 1) * dwellings;
     if (typo && stories > params.maxStories) tooTall.add(typo.name);
   }
 
@@ -218,10 +312,11 @@ export function computeMetrics(
     (e) =>
       e.type === 'parking_stall' ||
       e.type === 'ada_stall' ||
+      e.type === 'ev_stall' ||
       e.type === 'guest_parking',
   ).length;
   const adaStalls = elements.filter((e) => e.type === 'ada_stall').length;
-  const unitCount = buildings.length;
+  const evStalls = elements.filter((e) => e.type === 'ev_stall').length;
   const parkingRatio = unitCount > 0 ? parkingStalls / unitCount : 0;
   const requiredStalls = Math.ceil(unitCount * params.parkingStallsPerUnit);
 
@@ -251,10 +346,10 @@ export function computeMetrics(
     }
   }
   if (setbackCount) {
-    setbackViolations.push(`${setbackCount} unit${setbackCount > 1 ? 's' : ''} inside setback area`);
+    setbackViolations.push(`${setbackCount} building${setbackCount > 1 ? 's' : ''} inside setback area`);
   }
   if (outsideCount) {
-    setbackViolations.push(`${outsideCount} unit${outsideCount > 1 ? 's' : ''} outside parcel line`);
+    setbackViolations.push(`${outsideCount} building${outsideCount > 1 ? 's' : ''} outside parcel line`);
   }
   for (const name of Array.from(tooTall)) {
     setbackViolations.push(`${name} exceeds max ${params.maxStories} stories`);
@@ -281,6 +376,7 @@ export function computeMetrics(
     gfaSqFt,
     parkingStalls,
     adaStalls,
+    evStalls,
     parkingRatio,
     lotCoveragePct,
     far,

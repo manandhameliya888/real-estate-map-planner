@@ -1,8 +1,11 @@
 'use client';
 
-import { CheckCircle2, Copy, Lock, RotateCw, Trash2, Unlock, XCircle } from 'lucide-react';
+import { useMemo } from 'react';
+import { ArrowRight, CheckCircle2, Copy, Lock, RotateCw, Trash2, Unlock, XCircle } from 'lucide-react';
 import { useEditorStore } from '@/lib/store';
-import { fmtArea, fmtDensity, fmtLand } from '@/lib/format';
+import { fmtArea, fmtDensity, fmtLand, fmtMoney, fmtPct } from '@/lib/format';
+import { computeFinance } from '@/lib/geo';
+import { planChecks } from '@/lib/checks';
 import { LengthField, SliderField } from '@/components/ui/Fields';
 import { TYPOLOGY_COLORS } from '@/components/plan/colors';
 
@@ -12,17 +15,13 @@ export function YieldPanel() {
   const typologies = useEditorStore((s) => s.typologies);
   const unitSystem = useEditorStore((s) => s.unitSystem);
   const selectedId = useEditorStore((s) => s.selectedId);
+  const finance = useEditorStore((s) => s.finance);
+  const setControlsTab = useEditorStore((s) => s.setControlsTab);
+  const fin = useMemo(() => computeFinance(m, typologies, finance), [m, typologies, finance]);
 
   const v = m.setbackViolations;
   const required = m.requiredStalls ?? Math.ceil(m.unitCount * params.parkingStallsPerUnit);
-  const checks = [
-    { label: 'Inside setbacks', ok: !v.some((x) => x.includes('setback')) },
-    { label: 'Inside parcel line', ok: !v.some((x) => x.includes('outside parcel')) },
-    { label: `Height ≤ ${params.maxStories} stories`, ok: !v.some((x) => x.includes('stories')) },
-    { label: `Lot coverage ≤ ${params.maxLotCoveragePct}%`, ok: m.lotCoveragePct <= params.maxLotCoveragePct },
-    { label: `FAR ≤ ${params.maxFar}`, ok: m.far <= params.maxFar },
-    { label: 'Parking requirement met', ok: m.parkingStalls >= required },
-  ];
+  const checks = planChecks(m, params);
   const passing = checks.filter((c) => c.ok).length;
 
   return (
@@ -37,6 +36,41 @@ export function YieldPanel() {
           <Kpi label="Density" value={fmtDensity(m.densityUnitsPerAcre ?? 0, unitSystem)} />
           <Kpi label="Floor area" value={fmtArea(m.gfaSqFt, unitSystem)} />
         </div>
+      </section>
+
+      <section data-testid="returns">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Costs &amp; returns</h3>
+          <button
+            type="button"
+            onClick={() => setControlsTab('finance')}
+            className="flex items-center gap-0.5 text-[11px] font-semibold text-teal-700 hover:underline"
+          >
+            Edit assumptions <ArrowRight size={11} />
+          </button>
+        </div>
+        {m.unitCount === 0 ? (
+          <p className="rounded-md bg-slate-50 p-2 text-[11px] text-slate-500">Add homes to see costs and returns.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Kpi label="Yield on cost" value={fmtPct(fin.yieldOnCost, 2)} accent />
+              <Kpi label="Total cost" value={fmtMoney(fin.totalCost)} />
+            </div>
+            <div className="mt-2.5 space-y-1.5">
+              <Row label="Cost per home" value={fmtMoney(fin.costPerUnit)} />
+              <Row label="Net operating income / yr" value={fmtMoney(fin.noi)} />
+              <Row label={`Value at ${finance.capRatePct}% cap`} value={fmtMoney(fin.value)} />
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">Profit · margin</span>
+                <span className={`text-right font-semibold tabular-nums ${fin.profit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                  {fmtMoney(fin.profit)} · {fmtPct(fin.margin)}
+                </span>
+              </div>
+              <Row label="Spread over cap rate" value={`${fin.spreadBps >= 0 ? '+' : ''}${Math.round(fin.spreadBps)} bps`} />
+            </div>
+          </>
+        )}
       </section>
 
       <section>
@@ -78,6 +112,7 @@ export function YieldPanel() {
         <Meter label="Stalls provided / required" value={m.parkingStalls} max={required} fmt={(x) => `${Math.round(x)}`} higherIsBetter />
         <Row label="Ratio" value={`${m.parkingRatio.toFixed(2)} per unit`} />
         <Row label="Accessible stalls" value={String(m.adaStalls)} />
+        <Row label="EV-ready stalls" value={String(m.evStalls ?? 0)} />
       </section>
 
       <section>

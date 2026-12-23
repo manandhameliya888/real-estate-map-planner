@@ -1,4 +1,4 @@
-import type {
+import type { DealStatus, FinanceInputs, PlanScheme,
   GeoPoint,
   GeoPolygon,
   PlanElement,
@@ -65,6 +65,9 @@ type Session = { token: string; user: AuthUser };
 
 export type ProjectPatch = Partial<{
   autoPlan: boolean;
+  finance: FinanceInputs;
+  schemes: PlanScheme[];
+  status: DealStatus;
   name: string;
   address: string;
   boundary: GeoPolygon;

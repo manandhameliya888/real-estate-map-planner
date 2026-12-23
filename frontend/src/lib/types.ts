@@ -15,6 +15,10 @@ export type UnitTypology = {
   stories: number;
   /** Bedrooms per unit (for bed counts in the yield panel) */
   beds?: number;
+  /** Dwelling units in one building of this type (1 for a townhome, e.g. 12 for a 3-storey walk-up). Default 1. */
+  unitsPerBuilding?: number;
+  /** Market rent per home per month; falls back to the plan's default rent. */
+  rentMonthly?: number;
   minNeighborSetbackFt: number;
   canMirror: boolean;
   canRotate: boolean;
@@ -32,10 +36,16 @@ export type SiteParams = {
   parkingStallsPerUnit: number;
   adaStallPct: number;
   compactStallPct: number;
+  /** How accessible stalls are counted: the 2010 ADA Standards table (208.2) or a flat percentage. */
+  adaMode?: AdaMode;
+  /** Share of required stalls built EV-ready (charger or conduit), in percent. */
+  evReadyPct?: number;
   parkingStallWidthFt?: number;
   parkingStallDepthFt?: number;
   driveAisleWidthFt?: number;
 };
+
+export type AdaMode = 'table' | 'percent';
 
 export type PlanElementCategory =
   | 'building'
@@ -50,6 +60,7 @@ export type PlanElementType =
   | 'unit'
   | 'parking_stall'
   | 'ada_stall'
+  | 'ev_stall'
   | 'drive_aisle'
   | 'guest_parking'
   | 'garden'
@@ -106,6 +117,60 @@ export type ProjectMetrics = {
   bedCount?: number;
   requiredStalls?: number;
   densityUnitsPerAcre?: number;
+  evStalls?: number;
+};
+
+/** Cost and income assumptions for the live pro forma. Money in the plan's currency (USD by default). */
+export type FinanceInputs = {
+  landCost: number;
+  /** Hard cost per gross square foot of building */
+  hardCostPerSf: number;
+  parkingCostPerStall: number;
+  /** Site work (grading, utilities, paving, landscaping) per square foot of land */
+  siteworkPerSf: number;
+  softCostPct: number; // of hard + parking + site work
+  contingencyPct: number; // of hard + parking + site work
+  financingPct: number; // of all costs before financing
+  defaultRentMonthly: number;
+  otherIncomeMonthly: number; // per home
+  vacancyPct: number;
+  opexPerUnitYear: number;
+  capRatePct: number;
+};
+
+export type FinanceResult = {
+  hard: number;
+  parking: number;
+  sitework: number;
+  soft: number;
+  contingency: number;
+  financing: number;
+  land: number;
+  totalCost: number;
+  costPerUnit: number;
+  grossRent: number; // per year
+  egi: number;
+  opex: number;
+  noi: number;
+  yieldOnCost: number; // fraction
+  value: number;
+  profit: number;
+  margin: number; // fraction of cost
+  spreadBps: number;
+};
+
+export type DealStatus = 'active' | 'paused' | 'won' | 'lost' | 'completed';
+
+/** A saved design option the user can compare and restore. */
+export type PlanScheme = {
+  id: string;
+  name: string;
+  createdAt: string;
+  params: SiteParams;
+  typologies: UnitTypology[];
+  elements: PlanElement[];
+  metrics: ProjectMetrics;
+  finance?: FinanceInputs;
 };
 
 export type ProjectComment = {
@@ -131,6 +196,9 @@ export type ProjectDocument = {
   metrics: ProjectMetrics;
   /** Live re-planning on: the layout follows the inputs. Off once the user edits the layout by hand. */
   autoPlan?: boolean;
+  finance?: FinanceInputs;
+  schemes?: PlanScheme[];
+  status?: DealStatus;
   createdAt: string;
   updatedAt: string;
   comments?: ProjectComment[];
@@ -188,15 +256,35 @@ export const DEFAULT_SITE_PARAMS: SiteParams = {
   parkingStallsPerUnit: 1.5,
   adaStallPct: 4,
   compactStallPct: 0,
+  adaMode: 'table',
+  evReadyPct: 10,
   parkingStallWidthFt: 9,
   parkingStallDepthFt: 18,
   driveAisleWidthFt: 24,
 };
 
+export const DEFAULT_FINANCE: FinanceInputs = {
+  landCost: 2_000_000,
+  hardCostPerSf: 150,
+  parkingCostPerStall: 5_000,
+  siteworkPerSf: 6,
+  softCostPct: 15,
+  contingencyPct: 5,
+  financingPct: 4,
+  defaultRentMonthly: 1_900,
+  otherIncomeMonthly: 50,
+  vacancyPct: 5,
+  opexPerUnitYear: 6_000,
+  capRatePct: 5.5,
+};
+
+export const DEAL_STATUSES: DealStatus[] = ['active', 'paused', 'won', 'lost', 'completed'];
+
 export const DEFAULT_TYPOLOGIES: UnitTypology[] = [
   {
     id: 'th-2br',
     name: '2BR Townhome',
+    rentMonthly: 2_700,
     widthFt: 24,
     depthFt: 45,
     stories: 2,
@@ -209,6 +297,7 @@ export const DEFAULT_TYPOLOGIES: UnitTypology[] = [
   {
     id: 'flat-1br',
     name: '1BR Flat',
+    rentMonthly: 1_500,
     widthFt: 20,
     depthFt: 36,
     stories: 1,

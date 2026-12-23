@@ -322,7 +322,7 @@ function ElementShape({
   const cx = el.xFt + el.widthFt / 2;
   const cy = el.yFt + el.depthFt / 2;
   const points = elementCorners(el).flatMap((p) => [p.xFt - cx, p.yFt - cy]);
-  const isStall = el.type === 'parking_stall' || el.type === 'ada_stall' || el.type === 'guest_parking';
+  const isStall = el.type === 'parking_stall' || el.type === 'ada_stall' || el.type === 'ev_stall' || el.type === 'guest_parking';
   const draggable = interactive && !el.locked;
 
   return (

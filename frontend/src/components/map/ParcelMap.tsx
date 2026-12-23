@@ -146,10 +146,40 @@ export function ParcelMap({
         attribution: '&copy; OpenStreetMap contributors',
       });
       const satelliteWithLabels = L.layerGroup([satellite, labels]).addTo(map);
+      // Free terrain base maps
+      const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        subdomains: 'abc',
+        maxNativeZoom: 17,
+        maxZoom: 21,
+        attribution: 'Map data &copy; OpenStreetMap contributors, SRTM | Style &copy; OpenTopoMap (CC-BY-SA)',
+      });
+      const usgsTopo = L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 16,
+        maxZoom: 21,
+        attribution: 'USGS The National Map',
+      });
+      // Site-intelligence overlays (free public data)
+      const hillshade = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
+        { maxNativeZoom: 16, maxZoom: 21, opacity: 0.45, attribution: 'Hillshade &copy; Esri' },
+      );
+      const wetlands = L.tileLayer.wms(
+        'https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/services/Wetlands/MapServer/WMSServer',
+        {
+          layers: '0',
+          format: 'image/png',
+          transparent: true,
+          opacity: 0.6,
+          maxZoom: 21,
+          attribution: 'Wetlands: U.S. Fish & Wildlife Service NWI',
+        },
+      );
       L.control
-        .layers({ Satellite: satelliteWithLabels, Streets: streets }, undefined, {
-          position: 'topright',
-        })
+        .layers(
+          { Satellite: satelliteWithLabels, Streets: streets, 'Topographic (contours)': topo, 'USGS Topo (US)': usgsTopo },
+          { 'Terrain hillshade': hillshade, 'Wetlands (US, USFWS)': wetlands },
+          { position: 'topright' },
+        )
         .addTo(map);
       L.control.scale({ position: 'bottomright', imperial: true, metric: true }).addTo(map);
 

@@ -37,3 +37,19 @@ export const toDisplayLength = (ft: number, sys: UnitSystem) =>
   sys === 'metric' ? ft * M_PER_FT : ft;
 export const fromDisplayLength = (v: number, sys: UnitSystem) =>
   sys === 'metric' ? v / M_PER_FT : v;
+
+/** Compact currency, e.g. $1.25M, $840K, $1,900. */
+export function fmtMoney(v: number): string {
+  if (!Number.isFinite(v)) return '—';
+  const sign = v < 0 ? '-' : '';
+  const a = Math.abs(v);
+  if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1e4) return `${sign}$${Math.round(a / 1e3)}K`;
+  return `${sign}$${Math.round(a).toLocaleString()}`;
+}
+
+/** Fraction to percent, e.g. 0.0591 → 5.9%. */
+export function fmtPct(fraction: number, digits = 1): string {
+  return Number.isFinite(fraction) ? `${(fraction * 100).toFixed(digits)}%` : '—';
+}
