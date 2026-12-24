@@ -9,7 +9,7 @@ import { computeFinance } from '@/lib/geo';
 import { isCompliant } from '@/lib/checks';
 import { fmtMoney, fmtPct } from '@/lib/format';
 import { generateOptions, type PlanOption } from '@/lib/options';
-import { PLAN_TEMPLATES } from '@/lib/templates';
+import { PLAN_TEMPLATES, TEMPLATE_GROUPS } from '@/lib/templates';
 import { SliderField, Segmented } from '@/components/ui/Fields';
 import { PlanThumbnail } from '@/components/plan/PlanThumbnail';
 import { exportAs, currentExportPlan } from '@/components/editor/PlanTools';
@@ -25,8 +25,6 @@ function Loading() {
   );
 }
 
-/** Every template is shown on the same 6.2-acre demo parcel so the larger building types fit. */
-const PARCEL = { widthFt: 600, depthFt: 450 };
 const STEP_MS = 10_000;
 
 const STEPS = [
@@ -49,7 +47,8 @@ export function DemoShowcase() {
   const ref = useRef<HTMLDivElement>(null);
   const loadDemo = useEditorStore((s) => s.loadDemo);
 
-  useEffect(() => loadDemo({ template: 'townhomes', ...PARCEL }), [loadDemo]);
+  // Each building type loads on its own typical parcel (template.demoParcel)
+  useEffect(() => loadDemo({ template: 'townhomes' }), [loadDemo]);
 
   useEffect(() => {
     const el = ref.current;
@@ -75,7 +74,7 @@ export function DemoShowcase() {
 
   const pickTemplate = (id: string) => {
     setTemplateId(id);
-    loadDemo({ template: id, ...PARCEL });
+    loadDemo({ template: id });
   };
 
   return (
@@ -188,21 +187,38 @@ function GeneratePanel({ templateId, onPick }: { templateId: string; onPick: (id
   return (
     <div>
       <PanelTitle>1 · Choose a building type</PanelTitle>
-      <div className="grid grid-cols-2 gap-2">
-        {PLAN_TEMPLATES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => onPick(t.id)}
-            className={`rounded-lg border px-2 py-2 text-left text-xs font-semibold transition ${templateId === t.id ? 'border-teal-500 bg-teal-50 text-teal-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
-          >
-            {t.name}
-          </button>
+      <div className="space-y-2">
+        {TEMPLATE_GROUPS.map((g) => (
+          <div key={g}>
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{g}</div>
+            <div className="flex flex-wrap gap-1.5">
+              {PLAN_TEMPLATES.filter((t) => t.group === g).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onPick(t.id)}
+                  title={t.summary}
+                  className={`rounded-md border px-2 py-1 text-left text-[11px] font-semibold transition ${templateId === t.id ? 'border-teal-500 bg-teal-50 text-teal-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <Mini label="Homes" value={m.unitCount.toLocaleString()} />
-        <Mini label="Beds" value={(m.bedCount ?? 0).toLocaleString()} />
+        {m.unitCount > 0 ? (
+          <>
+            <Mini label="Homes" value={m.unitCount.toLocaleString()} />
+            <Mini label={(m.lotCount ?? 0) > 0 ? 'Lots' : 'Beds'} value={((m.lotCount ?? 0) > 0 ? m.lotCount! : m.bedCount ?? 0).toLocaleString()} />
+          </>
+        ) : (
+          <>
+            <Mini label="Floor area" value={`${Math.round(m.gfaSqFt / 1000).toLocaleString()}k sf`} />
+            <Mini label={(m.hotelKeys ?? 0) > 0 ? 'Keys' : 'Buildings'} value={((m.hotelKeys ?? 0) > 0 ? m.hotelKeys! : Object.values(m.buildingMix ?? {}).reduce((a, b) => a + b, 0)).toLocaleString()} />
+          </>
+        )}
         <Mini label="Stalls" value={String(m.parkingStalls)} />
       </div>
 
@@ -232,7 +248,7 @@ function GeneratePanel({ templateId, onPick }: { templateId: string; onPick: (id
                 <div className="px-1.5 py-1 text-[10px] leading-tight">
                   <div className="truncate font-semibold text-slate-700">{i === 0 ? '★ ' : ''}{o.name}</div>
                   <div className="text-slate-500">
-                    {o.metrics.unitCount} homes · {fmtPct(o.finance.yieldOnCost, 1)}
+                    {o.metrics.unitCount > 0 ? `${o.metrics.unitCount} homes` : `${Math.round(o.metrics.gfaSqFt / 1000)}k sf`} · {fmtPct(o.finance.yieldOnCost, 1)}
                   </div>
                 </div>
               </button>
@@ -286,7 +302,7 @@ function EditPanel() {
         />
       )}
       <div className="grid grid-cols-2 gap-2">
-        <Mini label="Homes" value={m.unitCount.toLocaleString()} />
+        {m.unitCount > 0 ? <Mini label="Homes" value={m.unitCount.toLocaleString()} /> : <Mini label="Floor area" value={`${Math.round(m.gfaSqFt / 1000).toLocaleString()}k sf`} />}
         <Mini label="Parking" value={`${m.parkingStalls}/${m.requiredStalls ?? 0}`} />
         <Mini label="Coverage" value={`${m.lotCoveragePct.toFixed(1)}%`} />
         <Mini label="FAR" value={m.far.toFixed(2)} />

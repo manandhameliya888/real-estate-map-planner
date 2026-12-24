@@ -1,4 +1,11 @@
 import {
+  Boxes,
+  BriefcaseBusiness,
+  Caravan,
+  HeartHandshake,
+  HousePlus,
+  Stethoscope,
+  Warehouse,
   Banknote,
   Box,
   Briefcase,
@@ -42,16 +49,25 @@ export const PRODUCT_ICONS: Record<string, LucideIcon> = {
 };
 
 export const TYPOLOGY_ICONS: Record<string, LucideIcon> = {
-  multifamily: Building2,
+  subdivision: Home,
+  'missing-middle': HousePlus,
+  townhomes: LayoutGrid,
+  'build-to-rent': Users,
   garden: Trees,
-  townhomes: Home,
-  subdivision: LayoutGrid,
-  parking: Car,
-  'urban-planning': MapIcon,
-  industrial: Factory,
-  'data-center': Server,
+  multifamily: Building2,
+  'senior-living': HeartHandshake,
+  'manufactured-housing': Caravan,
+  'mixed-use': Layers,
+  'high-rise': Building,
+  office: BriefcaseBusiness,
+  'medical-office': Stethoscope,
   retail: Store,
   hotel: Hotel,
+  industrial: Warehouse,
+  'self-storage': Boxes,
+  'data-center': Server,
+  parking: Car,
+  'urban-planning': MapIcon,
 };
 
 export const ROLE_ICONS: Record<string, LucideIcon> = {

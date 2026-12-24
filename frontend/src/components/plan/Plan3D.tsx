@@ -5,7 +5,7 @@ import { Canvas } from '@react-three/fiber';
 import { Edges, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { useEditorStore } from '@/lib/store';
-import { boundingBox, elementCorners, insetBounds, polygonToLocalFt, type LocalPt } from '@/lib/geo';
+import { RETAIL_FLOOR_FT, boundingBox, buildingHeightFt, elementCorners, insetBounds, polygonToLocalFt, retailShare, type LocalPt } from '@/lib/geo';
 import type { PlanElement, UnitTypology } from '@/lib/types';
 import { elementColor } from './colors';
 
@@ -20,10 +20,15 @@ function footprintGeometry(pts: LocalPt[], height: number) {
 
 function heightFor(el: PlanElement, typologies: UnitTypology[]) {
   switch (el.type) {
-    case 'unit': {
-      const t = typologies.find((x) => x.id === el.typologyId);
-      return (t?.stories ?? 1) * FLOOR_HEIGHT_FT;
-    }
+    case 'unit':
+      // Floor-to-floor height follows the use: ~10.5 ft homes, 13.5 ft offices, 36–40 ft clear warehouses
+      return buildingHeightFt(typologies.find((x) => x.id === el.typologyId));
+    case 'parking_garage':
+      return (el.levels ?? 1) * FLOOR_HEIGHT_FT;
+    case 'street':
+      return 0.15;
+    case 'lot':
+      return 0.05;
     case 'trash_enclosure':
       return 7;
     case 'mail_kiosk':
@@ -68,7 +73,10 @@ export function Plan3D({ className = '', interactive = true }: { className?: str
   const site = useMemo(() => polygonToLocalFt(boundary, centroid), [boundary, centroid]);
   const box = useMemo(() => boundingBox(site), [site]);
   const center = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const tallest = elements.reduce((h, e) => (e.type === 'unit' || e.type === 'parking_garage' ? Math.max(h, heightFor(e, typologies)) : h), 0);
   const span = Math.max(80, box.maxX - box.minX, box.maxY - box.minY);
+  // Step the camera back for towers so the whole building is in frame
+  const view = Math.max(span, tallest * 2.2);
   const buildable = insetBounds(box, params.frontSetbackFt, params.sideSetbackFt, params.rearSetbackFt);
 
   const parcelGeom = useMemo(() => footprintGeometry(site, 0.1), [site]);
@@ -84,15 +92,15 @@ export function Plan3D({ className = '', interactive = true }: { className?: str
         shadows
         dpr={[1, 2]}
         camera={{
-          position: [center.x - span * 0.55, span * 0.75, -center.y + span * 1.05],
+          position: [center.x - view * 0.55, view * 0.75, -center.y + view * 1.05],
           fov: 40,
           near: 1,
-          far: span * 30,
+          far: view * 30,
         }}
         onPointerMissed={() => interactive && setSelectedId(null)}
       >
         <color attach="background" args={['#dbe7ef']} />
-        <fog attach="fog" args={['#dbe7ef', span * 3, span * 9]} />
+        <fog attach="fog" args={['#dbe7ef', view * 3, view * 9]} />
         <hemisphereLight args={['#ffffff', '#8fa69a', 0.75]} />
         <directionalLight
           castShadow
@@ -178,6 +186,15 @@ function ElementMesh({
   const geom = useMemo(() => footprintGeometry(corners, height), [corners, height]);
   const isStall = el.type === 'parking_stall' || el.type === 'ada_stall' || el.type === 'ev_stall' || el.type === 'guest_parking';
   const isUnit = el.type === 'unit';
+  // Ground-floor retail in mixed-use buildings: a darker glazed podium
+  const typo = isUnit ? typologies.find((x) => x.id === el.typologyId) : undefined;
+  const podium = typo && retailShare(typo) > 0 ? Math.min(height - 1, Math.round(typo.stories * retailShare(typo)) * RETAIL_FLOOR_FT) : 0;
+  const podiumGeom = useMemo(() => {
+    if (podium <= 0) return null;
+    const cx = corners.reduce((a, q) => a + q.xFt, 0) / 4;
+    const cy = corners.reduce((a, q) => a + q.yFt, 0) / 4;
+    return footprintGeometry(corners.map((q) => ({ xFt: cx + (q.xFt - cx) * 1.01, yFt: cy + (q.yFt - cy) * 1.01 })), podium);
+  }, [corners, podium]);
 
   // Parking stalls: asphalt plus a painted stripe along one side
   const stripe = useMemo(() => {
@@ -226,6 +243,11 @@ function ElementMesh({
         {isUnit && <Edges color={selected ? '#facc15' : '#0f172a'} threshold={20} />}
       </mesh>
       {isUnit && <Roof corners={corners} height={height} />}
+      {podium > 0 && (
+        <mesh geometry={podiumGeom!} rotation={ROT_X} castShadow receiveShadow>
+          <meshStandardMaterial color="#334155" roughness={0.3} metalness={0.2} />
+        </mesh>
+      )}
       {stripe && <Line points={stripe} color="#f8fafc" lineWidth={1.2} />}
       {trees.map((t, i) => (
         <group key={i} position={[t.x, 0, -t.y]} scale={t.s}>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { computeMetrics, demoParcelPolygon } from '@/lib/geo';
+import { computeMetrics, demoParcelPolygon, useOf } from '@/lib/geo';
 import { packSitePlan } from '@/lib/packing';
 import { PLAN_TEMPLATES, templateParams } from '@/lib/templates';
 import type { GeoPoint } from '@/lib/types';
@@ -9,17 +9,20 @@ import { PlanThumbnail } from '@/components/plan/PlanThumbnail';
 import { TYPOLOGY_COLORS } from '@/components/plan/colors';
 
 const CENTER: GeoPoint = { lat: 30.2672, lng: -97.7431 };
-const BOUNDARY = demoParcelPolygon(CENTER, 600, 450);
+/** A cross-section of what the planner does, from houses on lots to towers and warehouses. */
+const HERO_IDS = ['townhomes', 'subdivision', 'multifamily', 'midrise', 'highrise', 'office', 'retail', 'industrial'];
+const HERO = HERO_IDS.map((id) => PLAN_TEMPLATES.find((t) => t.id === id)!).filter(Boolean);
+const boundaryFor = (t: (typeof HERO)[number]) => demoParcelPolygon(CENTER, t.demoParcel.widthFt, t.demoParcel.depthFt);
 
 /**
- * Hero visual: the real planner packing the same 6.2-acre parcel with each building type in turn,
+ * Hero visual: the real planner packing a typical parcel for each building type in turn,
  * next to the numbers it produces. Runs in the browser; no store, so it never clashes with the demo below.
  */
 export function HeroVisual() {
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [cache, setCache] = useState<Record<string, ReturnType<typeof plan>>>({});
-  const t = PLAN_TEMPLATES[idx];
+  const t = HERO[idx];
 
   useEffect(() => {
     if (cache[t.id]) return;
@@ -29,7 +32,7 @@ export function HeroVisual() {
 
   useEffect(() => {
     if (paused) return;
-    const id = setInterval(() => setIdx((i) => (i + 1) % PLAN_TEMPLATES.length), 4200);
+    const id = setInterval(() => setIdx((i) => (i + 1) % HERO.length), 4200);
     return () => clearInterval(id);
   }, [paused]);
 
@@ -37,7 +40,17 @@ export function HeroVisual() {
   const mix = useMemo(
     () =>
       p
-        ? p.typologies.map((ty, i) => ({ name: ty.name, count: p.metrics.unitMix[ty.id] ?? 0, color: TYPOLOGY_COLORS[i % TYPOLOGY_COLORS.length] }))
+        ? p.typologies.map((ty, i) => {
+            const use = useOf(ty);
+            const count =
+              use === 'residential'
+                ? p.metrics.unitMix[ty.id] ?? 0
+                : use === 'hotel'
+                  ? (p.metrics.buildingMix?.[ty.id] ?? 0) * (ty.unitsPerBuilding ?? 0)
+                  : Math.round((p.metrics.gfaMix?.[ty.id] ?? 0) / 1000);
+            const unit = use === 'residential' ? '' : use === 'hotel' ? ' keys' : 'k sf';
+            return { name: ty.name, count, unit, color: TYPOLOGY_COLORS[i % TYPOLOGY_COLORS.length] };
+          })
         : [],
     [p],
   );
@@ -52,7 +65,7 @@ export function HeroVisual() {
     >
       <div className="relative bg-slate-100">
         <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1.5">
-          {PLAN_TEMPLATES.map((x, i) => (
+          {HERO.map((x, i) => (
             <button
               key={x.id}
               type="button"
@@ -64,26 +77,40 @@ export function HeroVisual() {
           ))}
         </div>
         {p ? (
-          <PlanThumbnail key={t.id} boundary={BOUNDARY} centroid={CENTER} elements={p.elements} typologies={p.typologies} className="h-[340px] w-full animate-[fadein_.5s_ease] p-4 pt-12 md:h-[420px]" />
+          <PlanThumbnail key={t.id} boundary={boundaryFor(t)} centroid={CENTER} elements={p.elements} typologies={p.typologies} className="h-[340px] w-full animate-[fadein_.5s_ease] p-4 pt-12 md:h-[420px]" />
         ) : (
           <div className="h-[340px] md:h-[420px]" />
         )}
-        <div className="absolute bottom-2 left-3 text-[10px] text-slate-500">6.2 ac parcel · planned live in your browser</div>
+        <div className="absolute bottom-2 left-3 text-[10px] text-slate-500">
+          {((t.demoParcel.widthFt * t.demoParcel.depthFt) / 43560).toFixed(1)} ac parcel · planned live in your browser
+        </div>
       </div>
       <div className="space-y-4 p-5 text-white">
         <div className="grid grid-cols-3 gap-2 text-center">
-          <Big label="Units" value={p ? p.metrics.unitCount.toLocaleString() : '–'} />
-          <Big label="Beds" value={p ? (p.metrics.bedCount ?? 0).toLocaleString() : '–'} />
+          {!p || p.metrics.unitCount > 0 ? (
+            <>
+              <Big label="Units" value={p ? p.metrics.unitCount.toLocaleString() : '–'} />
+              <Big label={(p?.metrics.lotCount ?? 0) > 0 ? 'Lots' : 'Beds'} value={p ? ((p.metrics.lotCount ?? 0) > 0 ? p.metrics.lotCount! : p.metrics.bedCount ?? 0).toLocaleString() : '–'} />
+            </>
+          ) : (
+            <>
+              <Big label="k sf" value={Math.round(p.metrics.gfaSqFt / 1000).toLocaleString()} />
+              <Big label="Buildings" value={Object.values(p.metrics.buildingMix ?? {}).reduce((a, b) => a + b, 0).toLocaleString()} />
+            </>
+          )}
           <Big label="Stalls req." value={p ? String(p.metrics.requiredStalls ?? 0) : '–'} />
         </div>
         <div>
-          <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit mix</div>
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Program</div>
           <div className="space-y-2">
             {mix.map((x) => (
               <div key={x.name} className="text-[11px]">
                 <div className="flex justify-between text-slate-300">
                   <span className="truncate">{x.name}</span>
-                  <b className="tabular-nums text-white">{x.count}</b>
+                  <b className="tabular-nums text-white">
+                    {x.count.toLocaleString()}
+                    {x.unit}
+                  </b>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-800">
                   <div className="h-full rounded transition-all duration-500" style={{ width: `${(x.count / maxMix) * 100}%`, background: x.color }} />
@@ -104,7 +131,8 @@ export function HeroVisual() {
 }
 
 function plan(idx: number) {
-  const t = PLAN_TEMPLATES[idx];
+  const t = HERO[idx];
+  const BOUNDARY = boundaryFor(t);
   const params = templateParams(t);
   const typologies = t.typologies.map((x) => ({ ...x }));
   const elements = packSitePlan({ boundary: BOUNDARY, centroid: CENTER, params, typologies });

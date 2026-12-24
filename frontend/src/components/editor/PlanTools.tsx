@@ -136,12 +136,21 @@ export function OptionsDialog({ onClose }: { onClose: () => void }) {
               <div className="flex flex-1 flex-col p-3">
                 <div className="text-sm font-semibold">{o.name}</div>
                 <dl className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1.5 text-[11px]">
-                  <Stat k="Homes" v={o.metrics.unitCount.toLocaleString()} />
-                  <Stat k="Beds" v={(o.metrics.bedCount ?? 0).toLocaleString()} />
+                  {o.metrics.unitCount > 0 ? (
+                    <>
+                      <Stat k="Homes" v={o.metrics.unitCount.toLocaleString()} />
+                      <Stat k="Beds" v={(o.metrics.bedCount ?? 0).toLocaleString()} />
+                    </>
+                  ) : (
+                    <>
+                      <Stat k="Floor area" v={`${Math.round(o.metrics.gfaSqFt / 1000).toLocaleString()}k sf`} />
+                      <Stat k={(o.metrics.hotelKeys ?? 0) > 0 ? 'Keys' : 'Stalls'} v={((o.metrics.hotelKeys ?? 0) > 0 ? o.metrics.hotelKeys! : o.metrics.parkingStalls).toLocaleString()} />
+                    </>
+                  )}
                   <Stat k="FAR" v={o.metrics.far.toFixed(2)} />
                   <Stat k="Yield" v={fmtPct(o.finance.yieldOnCost, 2)} />
                   <Stat k="Profit" v={fmtMoney(o.finance.profit)} />
-                  <Stat k="Parking" v={`${o.metrics.parkingRatio.toFixed(2)}/home`} />
+                  <Stat k="Parking" v={o.metrics.unitCount > 0 ? `${o.metrics.parkingRatio.toFixed(2)}/home` : `${o.metrics.gfaSqFt ? ((o.metrics.parkingStalls / o.metrics.gfaSqFt) * 1000).toFixed(1) : '0'}/1k sf`} />
                 </dl>
                 <button
                   type="button"
@@ -191,6 +200,7 @@ type Row = { id: string; name: string; current?: boolean; metrics: ProjectMetric
 const COLUMNS: { key: string; label: string; get: (r: Row) => number; fmt: (n: number) => string; best?: 'max' | 'min' }[] = [
   { key: 'homes', label: 'Homes', get: (r) => r.metrics.unitCount, fmt: (n) => n.toLocaleString(), best: 'max' },
   { key: 'beds', label: 'Beds', get: (r) => r.metrics.bedCount ?? 0, fmt: (n) => n.toLocaleString(), best: 'max' },
+  { key: 'gfa', label: 'Floor area', get: (r) => r.metrics.gfaSqFt, fmt: (n) => `${Math.round(n).toLocaleString()} sf`, best: 'max' },
   { key: 'far', label: 'FAR', get: (r) => r.metrics.far, fmt: (n) => n.toFixed(2) },
   { key: 'cov', label: 'Coverage', get: (r) => r.metrics.lotCoveragePct, fmt: (n) => `${n.toFixed(1)}%` },
   { key: 'stalls', label: 'Stalls', get: (r) => r.metrics.parkingStalls, fmt: (n) => n.toLocaleString() },

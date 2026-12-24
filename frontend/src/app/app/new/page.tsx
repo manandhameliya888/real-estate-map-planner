@@ -14,9 +14,9 @@ import {
   polygonEdgeLengthsFt,
   polygonToLocalFt,
 } from '@/lib/geo';
-import { fmtArea, fmtLand, fmtLength, fromDisplayLength, lengthUnit, type UnitSystem } from '@/lib/format';
+import { fmtArea, fmtLand, fmtLength, fromDisplayLength, lengthUnit, toDisplayLength, type UnitSystem } from '@/lib/format';
 import { type GeoPolygon, type ZoningPreset } from '@/lib/types';
-import { PLAN_TEMPLATES, findTemplate, templateParams } from '@/lib/templates';
+import { PLAN_TEMPLATES, TEMPLATE_GROUPS, findTemplate, templateParams } from '@/lib/templates';
 import type { ParcelMapHandle } from '@/components/map/ParcelMap';
 import { LogoMark } from '@/components/brand/Logo';
 import { Segmented } from '@/components/ui/Fields';
@@ -52,12 +52,21 @@ export default function NewPlanPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [templateId, setTemplateId] = useState('townhomes');
+  const suggested = findTemplate(templateId)?.demoParcel;
+  // Picking a building type also suggests a typical parcel size for the rectangle tool
+  const chooseTemplate = (id: string) => {
+    setTemplateId(id);
+    const t = findTemplate(id);
+    if (!t) return;
+    setRectW(String(Math.round(toDisplayLength(t.demoParcel.widthFt, unitSystem))));
+    setRectD(String(Math.round(toDisplayLength(t.demoParcel.depthFt, unitSystem))));
+  };
 
   useEffect(() => {
     api.zoningPresets().then(setPresets).catch(() => undefined);
     // Typology pages link here as /app/new?template=garden
     const fromUrl = findTemplate(new URLSearchParams(window.location.search).get('template'));
-    if (fromUrl) setTemplateId(fromUrl.id);
+    if (fromUrl) chooseTemplate(fromUrl.id);
   }, []);
 
   const stats = useMemo(() => {
@@ -278,14 +287,24 @@ export default function NewPlanPage() {
             </label>
             <label className="block text-xs font-medium text-slate-600">
               Building type
-              <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
-                {PLAN_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
+              <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)} aria-label="Building type" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
+                {TEMPLATE_GROUPS.map((g) => (
+                  <optgroup key={g} label={g}>
+                    {PLAN_TEMPLATES.filter((t) => t.group === g).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <span className="mt-1 block text-[11px] font-normal text-slate-400">{findTemplate(templateId)?.summary}</span>
+              {suggested && (
+                <span className="mt-0.5 block text-[11px] font-normal text-slate-400">
+                  Typical site: {fmtLand(suggested.widthFt * suggested.depthFt, unitSystem)} ({fmtLength(suggested.widthFt, unitSystem)} × {fmtLength(suggested.depthFt, unitSystem)})
+                  {stats && stats.area < suggested.widthFt * suggested.depthFt * 0.35 && ' — your parcel is smaller, so expect fewer or smaller buildings.'}
+                </span>
+              )}
             </label>
             <label className="block text-xs font-medium text-slate-600">
               Zoning (optional)

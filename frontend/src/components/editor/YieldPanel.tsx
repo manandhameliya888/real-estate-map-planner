@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { ArrowRight, CheckCircle2, Copy, Lock, RotateCw, Trash2, Unlock, XCircle } from 'lucide-react';
 import { useEditorStore } from '@/lib/store';
 import { fmtArea, fmtDensity, fmtLand, fmtMoney, fmtPct } from '@/lib/format';
-import { computeFinance } from '@/lib/geo';
+import { computeFinance, useOf } from '@/lib/geo';
+import { USE_DEFAULTS } from '@/lib/types';
 import { planChecks } from '@/lib/checks';
 import { LengthField, SliderField } from '@/components/ui/Fields';
 import { TYPOLOGY_COLORS } from '@/components/plan/colors';
@@ -23,6 +24,15 @@ export function YieldPanel() {
   const required = m.requiredStalls ?? Math.ceil(m.unitCount * params.parkingStallsPerUnit);
   const checks = planChecks(m, params);
   const passing = checks.filter((c) => c.ok).length;
+  const hasHomes = m.unitCount > 0 || !typologies.some((t) => useOf(t) !== 'residential');
+  const keys = m.hotelKeys ?? 0;
+  const commercial = m.commercialSqFt ?? 0;
+  const hotelSf = m.sqftByUse?.hotel ?? 0;
+  const buildings = Object.values(m.buildingMix ?? {}).reduce((a, b) => a + b, 0);
+  const leasable = typologies.reduce((sum, t) => {
+    const u = useOf(t);
+    return u === 'residential' || u === 'hotel' ? sum : sum + (m.gfaMix?.[t.id] ?? 0) * ((t.efficiencyPct ?? USE_DEFAULTS[u].efficiencyPct) / 100);
+  }, 0);
 
   return (
     <div className="h-full space-y-5 overflow-y-auto p-4">
@@ -30,12 +40,30 @@ export function YieldPanel() {
 
       <section>
         <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Yield</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <Kpi label="Units" value={m.unitCount.toLocaleString()} accent />
-          <Kpi label="Bedrooms" value={(m.bedCount ?? 0).toLocaleString()} />
-          <Kpi label="Density" value={fmtDensity(m.densityUnitsPerAcre ?? 0, unitSystem)} />
-          <Kpi label="Floor area" value={fmtArea(m.gfaSqFt, unitSystem)} />
+        <div className="grid grid-cols-2 gap-2" data-testid="yield-kpis">
+          {hasHomes ? (
+            <>
+              <Kpi label="Units" value={m.unitCount.toLocaleString()} accent />
+              {(m.lotCount ?? 0) > 0 ? <Kpi label="Lots" value={(m.lotCount ?? 0).toLocaleString()} /> : <Kpi label="Bedrooms" value={(m.bedCount ?? 0).toLocaleString()} />}
+              <Kpi label="Density" value={fmtDensity(m.densityUnitsPerAcre ?? 0, unitSystem)} />
+              <Kpi label="Floor area" value={fmtArea(m.gfaSqFt, unitSystem)} />
+            </>
+          ) : (
+            <>
+              <Kpi label="Floor area" value={fmtArea(m.gfaSqFt, unitSystem)} accent />
+              <Kpi label="Buildings" value={buildings.toLocaleString()} />
+              {keys > 0 ? <Kpi label="Hotel keys" value={keys.toLocaleString()} /> : <Kpi label="Leasable area" value={fmtArea(leasable, unitSystem)} />}
+              <Kpi label="FAR" value={m.far.toFixed(2)} />
+            </>
+          )}
         </div>
+        {hasHomes && (commercial > 0 || keys > 0) && (
+          <div className="mt-2 space-y-1.5">
+            {commercial - hotelSf > 0 && <Row label="Commercial floor area" value={fmtArea(commercial - hotelSf, unitSystem)} />}
+            {keys > 0 && <Row label="Hotel keys" value={keys.toLocaleString()} />}
+          </div>
+        )}
+        {(m.lotCount ?? 0) > 0 && <div className="mt-2"><Row label="Average lot" value={fmtArea(m.avgLotSqFt ?? 0, unitSystem)} /></div>}
       </section>
 
       <section data-testid="returns">
@@ -49,8 +77,8 @@ export function YieldPanel() {
             Edit assumptions <ArrowRight size={11} />
           </button>
         </div>
-        {m.unitCount === 0 ? (
-          <p className="rounded-md bg-slate-50 p-2 text-[11px] text-slate-500">Add homes to see costs and returns.</p>
+        {m.gfaSqFt === 0 ? (
+          <p className="rounded-md bg-slate-50 p-2 text-[11px] text-slate-500">Add buildings to see costs and returns.</p>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">
@@ -58,7 +86,12 @@ export function YieldPanel() {
               <Kpi label="Total cost" value={fmtMoney(fin.totalCost)} />
             </div>
             <div className="mt-2.5 space-y-1.5">
-              <Row label="Cost per home" value={fmtMoney(fin.costPerUnit)} />
+              {hasHomes ? (
+                <Row label="Cost per home" value={fmtMoney(fin.costPerUnit)} />
+              ) : keys > 0 ? (
+                <Row label="Cost per key" value={fmtMoney(fin.costPerUnit)} />
+              ) : null}
+              <Row label="Cost per gross sf" value={fmtMoney(fin.costPerSf ?? 0)} />
               <Row label="Net operating income / yr" value={fmtMoney(fin.noi)} />
               <Row label={`Value at ${finance.capRatePct}% cap`} value={fmtMoney(fin.value)} />
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -74,11 +107,19 @@ export function YieldPanel() {
       </section>
 
       <section>
-        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Unit mix</h3>
+        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Program mix</h3>
         <div className="space-y-1.5">
           {typologies.map((t, i) => {
-            const count = m.unitMix[t.id] ?? 0;
-            const pct = m.unitCount ? (count / m.unitCount) * 100 : 0;
+            const use = useOf(t);
+            const gfa = m.gfaMix?.[t.id] ?? 0;
+            const pct = m.gfaSqFt ? (gfa / m.gfaSqFt) * 100 : 0;
+            const nb = m.buildingMix?.[t.id] ?? 0;
+            const count =
+              use === 'residential'
+                ? `${(m.unitMix[t.id] ?? 0).toLocaleString()} home${m.unitMix[t.id] === 1 ? '' : 's'}`
+                : use === 'hotel'
+                  ? `${(nb * (t.unitsPerBuilding ?? 0)).toLocaleString()} keys`
+                  : fmtArea(gfa, unitSystem);
             return (
               <div key={t.id} className="text-xs">
                 <div className="flex items-center justify-between">
@@ -87,7 +128,7 @@ export function YieldPanel() {
                     {t.name}
                   </span>
                   <span className="tabular-nums text-slate-500">
-                    <b className="text-slate-800">{count}</b> · {pct.toFixed(0)}%
+                    <b className="text-slate-800">{count}</b> · {pct.toFixed(0)}% of area
                   </span>
                 </div>
                 <div className="mt-1 h-1 overflow-hidden rounded bg-slate-100">
@@ -110,7 +151,14 @@ export function YieldPanel() {
       <section className="space-y-2.5">
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Parking</h3>
         <Meter label="Stalls provided / required" value={m.parkingStalls} max={required} fmt={(x) => `${Math.round(x)}`} higherIsBetter />
-        <Row label="Ratio" value={`${m.parkingRatio.toFixed(2)} per unit`} />
+        {hasHomes ? (
+          <Row label="Ratio" value={`${m.parkingRatio.toFixed(2)} per unit`} />
+        ) : (
+          <Row label="Ratio" value={`${m.gfaSqFt ? ((m.parkingStalls / m.gfaSqFt) * 1000).toFixed(2) : '0'} per 1,000 sf`} />
+        )}
+        {(m.garageStalls ?? 0) > 0 && <Row label="In parking garage" value={String(m.garageStalls)} />}
+        {(m.undergroundStalls ?? 0) > 0 && <Row label={`Below grade · ${m.undergroundLevelsUsed} level${m.undergroundLevelsUsed === 1 ? '' : 's'}`} value={String(m.undergroundStalls)} />}
+        {(m.privateStalls ?? 0) > 0 && <Row label="Private garages & driveways" value={String(m.privateStalls)} />}
         <Row label="Accessible stalls" value={String(m.adaStalls)} />
         <Row label="EV-ready stalls" value={String(m.evStalls ?? 0)} />
       </section>
@@ -179,9 +227,12 @@ function Inspector() {
       </div>
       {el.type !== 'unit' && (
         <div className="grid grid-cols-2 gap-3">
-          <LengthField system={unitSystem} label="Width" value={el.widthFt} min={1} max={200} onChange={(v) => updateElement(el.id, { widthFt: v })} />
-          <LengthField system={unitSystem} label="Depth" value={el.depthFt} min={1} max={200} onChange={(v) => updateElement(el.id, { depthFt: v })} />
+          <LengthField system={unitSystem} label="Width" value={el.widthFt} min={1} max={800} onChange={(v) => updateElement(el.id, { widthFt: v })} />
+          <LengthField system={unitSystem} label="Depth" value={el.depthFt} min={1} max={800} onChange={(v) => updateElement(el.id, { depthFt: v })} />
         </div>
+      )}
+      {el.type === 'parking_garage' && (
+        <SliderField label="Garage levels" value={el.levels ?? 1} min={1} max={12} onChange={(v) => updateElement(el.id, { levels: v })} hint="Capacity is recalculated at about 330 sf per stall" />
       )}
       <SliderField label="Rotation" value={el.rotationDeg || 0} min={0} max={359} suffix="°" onChange={(v) => updateElement(el.id, { rotationDeg: v })} />
     </section>

@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { ArrowRight, SlidersHorizontal, Table2 } from 'lucide-react';
 import { TYPOLOGIES, findTypology } from '@/content/site';
 import { findTemplate } from '@/lib/templates';
+import { useOf } from '@/lib/geo';
+import { USE_DEFAULTS, type UnitTypology } from '@/lib/types';
 import { TYPOLOGY_ICONS } from '@/components/site/icons';
 import { StatusBadge } from '@/components/site/StatusBadge';
 import { CtaBand, PageHero, PrimaryButton, RelatedTools, SecondaryButton } from '@/components/site/blocks';
@@ -88,8 +90,8 @@ export default function TypologyPage({ params }: { params: { slug: string } }) {
                   <th className="px-5 py-3">Building type</th>
                   <th className="px-5 py-3">Footprint</th>
                   <th className="px-5 py-3">Stories</th>
-                  <th className="px-5 py-3">Homes / building</th>
-                  <th className="px-5 py-3">Beds / home</th>
+                  <th className="px-5 py-3">Use</th>
+                  <th className="px-5 py-3">Per building</th>
                   <th className="px-5 py-3">Share of mix</th>
                 </tr>
               </thead>
@@ -101,8 +103,8 @@ export default function TypologyPage({ params }: { params: { slug: string } }) {
                       {u.widthFt} × {u.depthFt} ft
                     </td>
                     <td className="px-5 py-3">{u.stories}</td>
-                    <td className="px-5 py-3">{u.unitsPerBuilding ?? 1}</td>
-                    <td className="px-5 py-3">{u.beds ?? 1}</td>
+                    <td className="px-5 py-3">{USE_DEFAULTS[useOf(u)].label}</td>
+                    <td className="px-5 py-3">{perBuilding(u)}</td>
                     <td className="px-5 py-3">{Math.round(u.mixRatio * 100)}%</td>
                   </tr>
                 ))}
@@ -121,4 +123,14 @@ export default function TypologyPage({ params }: { params: { slug: string } }) {
       <CtaBand />
     </>
   );
+}
+
+function perBuilding(u: UnitTypology): string {
+  const use = useOf(u);
+  if (use === 'residential') {
+    const n = u.unitsPerBuilding ?? 1;
+    return `${n} home${n === 1 ? '' : 's'}${u.beds ? ` · ${u.beds} bed` : ''}${u.retailFloors ? ' · retail base' : ''}`;
+  }
+  if (use === 'hotel') return `${u.unitsPerBuilding ?? 0} keys`;
+  return `${(u.widthFt * u.depthFt * u.stories).toLocaleString()} sf`;
 }

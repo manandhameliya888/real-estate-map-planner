@@ -16,6 +16,7 @@ does it pencil?"* — before anyone pays for a design.
 ## Contents
 
 - [What you can do](#what-you-can-do)
+- [Building types](#building-types)
 - [Feature status](#feature-status)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
@@ -41,14 +42,19 @@ A plan goes from an empty map to a shareable deal sheet in eight steps.
 - Drag corners to resize; click a side's midpoint to add a corner. Area, perimeter and every side length
   update live.
 - Or type a frontage × depth to place a rectangular plot.
-- Start from a **building type** (townhomes, garden apartments, walk-up multifamily, single-family
-  subdivision) and optionally a **zoning preset** (Austin MF-2/3/4, Denver R-MU-20, Seattle LR2 — examples
-  only; always confirm local code).
+- Start from one of **17 building types** (see [Building types](#building-types)) — from single-family lots to
+  high-rise towers, offices, warehouses and data centers. Picking one suggests a typical parcel size. Optionally
+  add a **zoning preset** (Austin MF-2/3/4, Denver R-MU-20, Seattle LR2 — examples only; always confirm local code).
 
 ### 2. Generate a site plan
 
-The planner places buildings in rows inside the setback envelope, lays out a double-loaded parking field for
-the required stalls, and marks leftover land as open space — in milliseconds, entirely in the browser.
+Two layouts, both computed in milliseconds in the browser:
+
+- **Buildings & parking** — buildings in rows inside the setback envelope, with parking for the required
+  stalls as a surface lot, a **parking garage** or **underground levels**, and leftover land as open space.
+- **Lots & streets** — a subdivision: internal streets, a lot for every house (with front yard and garage), and
+  a community park. Streets run east–west or north–south, whichever fits more lots.
+
 An optional **AI layout** button asks Claude to propose building and parking zones, which the planner then
 packs and checks like any other plan (falls back to the built-in planner when no API key is set).
 
@@ -56,10 +62,10 @@ packs and checks like any other plan (falls back to the built-in planner when no
 
 | Tab | What you control |
 |---|---|
-| **Site** | Setbacks (front, sides, rear), max stories, max lot coverage, max FAR, zoning presets, boundary editing |
-| **Units** | Unit types: width, depth, stories, bedrooms, homes per building, mix ratio; add or remove types |
-| **Parking** | Stalls per home, accessible stalls (ADA 208.2 table or a percentage), EV-ready share, stall width/depth, aisle width |
-| **Finance** | Land, hard cost per sf, parking per stall, sitework, soft costs, contingency, financing, rent per unit type, other income, vacancy, opex, exit cap rate |
+| **Site** | Setbacks (front, sides, rear), layout (buildings & parking, or lots & streets with street width, front yard and park share), max stories (to 80), max lot coverage, max FAR (to 20), zoning presets, boundary editing |
+| **Buildings** | Building types: use (residential, hotel, office, medical, retail, industrial, self-storage, data center), width, depth, stories, floor height, mix ratio; homes per building, bedrooms, ground-floor retail floors and private garage spaces for homes; keys for hotels; leasable share for commercial; lot size in lots mode. Add types from a library of every template |
+| **Parking** | Surface lot, garage (max levels) or underground (max levels); stalls per home and per 1,000 sf (or per hotel room) for each use in the plan; accessible stalls (ADA 208.2 table or a percentage), EV-ready share, stall width/depth, aisle width |
+| **Finance** | Land, default hard cost, surface / garage / underground cost per stall, sitework, soft costs, contingency, financing; per building type: rent (per home/month, per leasable sf/year, or revenue per key/month), hard cost and operating costs; other income, vacancy, opex per home, exit cap rate |
 | **Elements** | Add guest parking, courtyards, playgrounds, trash enclosures, mail kiosks, bike parking, retention ponds, fences, gates or custom blocks |
 
 With **auto-plan** on, every input change re-runs the planner instantly. Drag, rotate, duplicate, lock or
@@ -69,7 +75,7 @@ Three views of the same plan, switched with keys `1` `2` `3`:
 
 - **Map** — the plan drawn on the real site, with satellite, street, topographic, hillshade and US wetlands layers.
 - **2D** — true-scale, north-up drawing with scale bar, dimensioned parcel sides, setback envelope, 2 ft snapping, zoom and pan.
-- **3D** — buildings extruded by story count, parking striping, landscaping, orbit/zoom, and a time-of-day sun slider with live shadows.
+- **3D** — buildings extruded with floor heights by use (homes ~10.5 ft, offices 13.5 ft, warehouses 40 ft), retail podiums, parking garages, streets, parking striping, landscaping, orbit/zoom, and a time-of-day sun slider with live shadows.
 
 Also: unlimited undo/redo, autosave about a second after each change, and imperial ↔ metric
 (ft/acres/du-ac ↔ m/hectares/du-ha) in one click.
@@ -90,14 +96,16 @@ FAR ≤ max, and parking provided ≥ required. Problem buildings are outlined i
 
 ### 5. See yield, costs and returns
 
-The right-hand panel shows units, bedrooms, density, floor area, unit mix, land area, buildable envelope,
-coverage, FAR, parking (provided/required, accessible, EV-ready) and a live pro forma: **yield on cost, total
-cost, cost per home, NOI, value at cap rate, profit, margin and spread over the cap rate.**
+The right-hand panel shows units, bedrooms or lots, density, floor area — or, for commercial plans, floor
+area, leasable area, buildings, hotel keys and FAR — plus the program mix, land area, buildable envelope,
+coverage, FAR, parking (provided/required, garage, below grade, private garages, accessible, EV-ready) and a
+live pro forma: **yield on cost, total cost, cost per home / key / sf, NOI, value at cap rate, profit, margin
+and spread over the cap rate.**
 
 ### 6. Compare options and schemes
 
-- **Options** re-packs the parcel with unit-mix and height variations and prices each one. Sort by yield,
-  profit, homes, bedrooms, FAR or parking; filter by minimum homes, minimum yield, or "passes all checks";
+- **Options** re-packs the parcel with mix, height and parking-mode variations and prices each one. Sort by
+  yield, profit, homes, bedrooms, floor area, FAR or parking; filter by minimum homes, minimum yield, or "passes all checks";
   apply any option with one click.
 - **Schemes** saves up to 12 versions of a plan and compares them side by side, with the best value in each
   column highlighted. Load, rename or delete any scheme; undo brings back what you had.
@@ -106,10 +114,10 @@ cost, cost per home, NOI, value at cap rate, profit, margin and spread over the 
 
 | Format | Contents | Built |
 |---|---|---|
-| **PDF** | Deal summary: yield, unit mix, costs & returns, true-scale site plan with scale bar | Server |
-| **DXF** (R12, feet) | Closed polylines on layers `PARCEL`, `SETBACK`, `BUILDINGS`, `PARKING`, `PARKING_ADA`, `PARKING_EV`, `DRIVE_AISLES`, `OPEN_SPACE`, plus `LABELS` — opens in AutoCAD, Revit, Civil 3D | Browser |
-| **glTF** (.glb, metres) | 3D massing — Blender, Rhino, SketchUp (via importer), web viewers | Browser |
-| **CSV** | Summary, building types, pro forma and every element — for Excel or your own model | Browser |
+| **PDF** | Deal summary: yield (homes, lots, commercial sf, keys), program mix, parking breakdown, costs & returns, true-scale site plan with scale bar | Server |
+| **DXF** (R12, feet) | Closed polylines on layers `PARCEL`, `SETBACK`, `BUILDINGS`, `PARKING`, `PARKING_ADA`, `PARKING_EV`, `DRIVE_AISLES`, `PARKING_STRUCTURE`, `STREETS`, `LOTS`, `OPEN_SPACE`, plus `LABELS` — opens in AutoCAD, Revit, Civil 3D | Browser |
+| **glTF** (.glb, metres) | 3D massing with heights by use and garage levels — Blender, Rhino, SketchUp (via importer), web viewers | Browser |
+| **CSV** | Summary, building types (use, homes, keys, height, floor area, rent basis), pro forma and every element — for Excel or your own model | Browser |
 
 ### 8. Track deals — `/app`
 
@@ -129,12 +137,55 @@ with key numbers, filters by status, and switches to a **map view** with a pin p
 
 ---
 
+## Building types
+
+Each building type is a template (`frontend/src/lib/templates.ts`) with typical US / Canadian sizes, zoning
+inputs, parking ratios, rents and costs. Every value can be changed in the editor, and building types can be
+mixed in one plan (for example townhomes next to a retail pad).
+
+| Group | Building type | Layout · parking | Measured by | Typical site |
+|---|---|---|---|---|
+| Residential | Single-family community (3BR / 4BR houses) | Lots & streets · 2-car garages, community park | Homes, lots | 14.5 ac |
+| | Duplexes & fourplexes ("missing middle") | Lots & streets · garage per home | Homes, lots | 8.4 ac |
+| | Townhomes | Rows · surface lot | Homes | 6.2 ac |
+| | Build-to-rent cottages | Rows · surface lot | Homes | 6.2 ac |
+| | Garden apartments (3 storeys) | Rows · surface lot | Homes | 6.2 ac |
+| | Walk-up multifamily (4 storeys) | Rows · surface lot | Homes | 6.2 ac |
+| | Senior apartments (55+) | Rows · 0.75 stalls per home | Homes | 6.2 ac |
+| | Manufactured home community | Lots & private streets · pad parking | Pads (pad rent) | 14.5 ac |
+| Mixed-use | Mid-rise 5-over-1 (apartments over retail) | Rows · parking garage | Homes + retail sf | 6.2 ac |
+| | High-rise residential tower (30 storeys) | Rows · underground parking | Homes + retail sf | 3.1 ac |
+| Commercial | Suburban office (4 storeys) | Rows · surface, 3 per 1,000 sf | Floor / leasable sf | 8.4 ac |
+| | Office tower (20 storeys) | Rows · parking garage, 2 per 1,000 sf | Floor / leasable sf | 3.5 ac |
+| | Medical office | Rows · surface, 4.5 per 1,000 sf | Floor / leasable sf | 6.2 ac |
+| | Retail center (anchor, inline shops, pads) | Rows · surface, 4 per 1,000 sf | GLA | 11 ac |
+| | Select-service hotel (120 keys) | Rows · surface, 1 per room | Keys | 4.6 ac |
+| Industrial & special | Industrial / warehouse + small-bay flex | Rows with truck courts · 0.5 per 1,000 sf | Floor sf | 18.4 ac |
+| | Self-storage (3 storeys) | Rows · 0.15 per 1,000 sf | Rentable sf | 4.6 ac |
+| | Data center (2-storey data halls) | Rows · 0.3 per 1,000 sf | Floor sf | 18.4 ac |
+
+How uses are modelled:
+
+- **Homes** — rent per home per month; parking per home; optional ground-floor retail floors (16 ft, rented per
+  sf, parked per 1,000 sf) and private garage spaces that count toward parking.
+- **Hotels** — keys per building; revenue per key per month and operating costs as a % of revenue; parking per room.
+- **Office, medical, retail, industrial, storage, data center** — floor area × leasable share × rent per sf per
+  year, less unrecovered operating costs (%); parking per 1,000 sf; default floor heights, costs and rents per use
+  in `USE_DEFAULTS` (`frontend/src/lib/types.ts`).
+- **Parking garages** take about 330 sf per stall per level and are sized to the stalls still needed;
+  **underground** parking fills the buildable area at about 350 sf per stall per level, in whole levels.
+- On a parcel too small for a commercial building at its full size, the planner shrinks the footprint until one
+  fits with its parking.
+
+---
+
 ## Feature status
 
 | Area | Status |
 |---|---|
 | Parcel sizing on satellite maps, address search | Live |
-| Generative layouts for townhomes, garden, walk-up multifamily, subdivisions | Live |
+| Generative layouts for 17 building types (residential, mixed-use, high-rise, commercial, industrial, data center) | Live |
+| Lots & streets subdivisions; surface, garage and underground parking | Live |
 | Live re-planning, hand editing, undo/redo, autosave | Live |
 | Zoning & parking checks, ADA-table accessible stalls, EV-ready stalls | Live |
 | Map / 2D / 3D views, sun & shadow preview, imperial/metric | Live |
@@ -197,34 +248,46 @@ A deterministic, zoning-aware packer, fast enough to run on every slider move:
 1. Convert the parcel to local feet around its centroid and shrink it by the setbacks to get the buildable envelope.
 2. Place fixed-size buildings in rows in the north band of the envelope, respecting the spacing between
    buildings, and stop before lot coverage or FAR would exceed the zoning maximums.
-3. Lay a double-loaded parking field (stalls, drive aisle, accessible stalls with access aisles, EV-ready
-   stalls) in the south band for the required stall count.
+3. Work out the parking each building needs (per home, per 1,000 sf by use, per hotel room, minus private
+   garages), then provide it: below grade (whole levels under the envelope), in a garage at the west end of the
+   parking band, and/or as a double-loaded surface field (stalls, drive aisle, accessible stalls with access
+   aisles, EV-ready stalls) in the south band.
 4. Mark leftover pockets as open space.
-5. Repeat with several parking/building splits and keep the result that houses the most **fully parked**
-   homes. If parking falls short, buildings are trimmed until the requirement is met.
+5. Repeat with several parking/building splits and keep the result with the most **fully parked floor area**.
+   If parking falls short, buildings are trimmed until the requirement is met, then unused stalls, garage
+   levels and aisles are removed.
+
+In **lots & streets** mode (`packLots`) the envelope is cut into blocks of two lot rows facing a street, plus a
+final row on the property line; an entry street runs along one side. Houses sit on their lots behind the front
+yard; the last lots become a community park until the open-space share is met. Both street directions are
+tried and the one with more homes wins.
 
 With an AI proposal, the planner packs inside the proposed zones instead of trying splits.
 
 ### Metrics and checks (`frontend/src/lib/geo.ts`)
 
-`computeMetrics` derives units, bedrooms, unit mix, gross floor area, density, lot coverage, FAR, stalls
-(standard, accessible, EV-ready), required stalls and violations from the placed elements.
+`computeMetrics` derives units, bedrooms, unit mix, gross floor area (by building type and by use), commercial
+floor area, hotel keys, lots, density, lot coverage, FAR, stalls (surface, garage, underground, private,
+accessible, EV-ready), required stalls and violations from the placed elements.
 Accessible stalls follow the **2010 ADA Standards table 208.2** (1 per 25 up to 100 stalls, stepping up after
 that, at least one van-accessible), or a percentage you choose.
 
 ### Pro forma (`computeFinance` in `geo.ts`)
 
 ```
-hard        = gross floor area × hard cost per sf
-parking     = stalls × cost per stall
+hard        = Σ floor area per building type × its hard cost per sf (use default if unset)
+parking     = surface stalls × cost + garage stalls × cost + underground stalls × cost
 sitework    = site area × sitework per sf
 soft, contingency = % of (hard + parking + sitework)
 financing   = % of (land + hard + parking + sitework + soft + contingency)
 total cost  = everything above + land
 
-gross rent  = Σ homes per type × rent per type × 12   (default rent for untyped homes)
+gross rent  = Σ homes × rent per home × 12
+            + Σ retail sf × leasable share × rent per sf          (ground-floor retail)
+            + Σ hotel keys × revenue per key × 12
+            + Σ commercial sf × leasable share × rent per sf      (office, medical, retail, industrial, …)
 EGI         = (gross rent + other income) × (1 − vacancy)
-NOI         = EGI − opex per home × homes
+NOI         = EGI − opex per home × homes − operating-cost % of hotel and commercial income
 yield on cost = NOI / total cost      value = NOI / cap rate
 profit      = value − total cost      spread = yield on cost − cap rate (bps)
 ```
@@ -234,8 +297,9 @@ $150/sf hard cost, 15 % soft, 5 % contingency, 4 % financing, 5.5 % cap rate. Se
 
 ### Options (`frontend/src/lib/options.ts`)
 
-Builds unit-mix variations (current, even, all-of-one-type, one-type-heavy) × height variations (as drawn,
-max stories), packs each with the real planner, prices it, removes duplicates and yields to the browser between
+Builds mix variations (current, even, all-of-one-type, one-type-heavy) × height variations (as drawn, taller
+— only for apartments, offices, hotels and storage, at most +50 %) × parking variations (garage for 4+ storeys on
+a surface plan, surface for low-rise plans in a structure), packs each with the real planner, prices it, removes duplicates and yields to the browser between
 batches so the page stays responsive.
 
 ### Saving
@@ -326,8 +390,8 @@ Collections in MongoDB:
 |---|---|
 | `name`, `address`, `status` | Plan name, address, deal status |
 | `boundary`, `centroid` | GeoJSON polygon (WGS84) and its centre |
-| `params` | Setbacks, max stories / coverage / FAR, parking ratio and geometry, ADA mode, EV-ready %, zoning name |
-| `typologies` | Unit types: size, stories, beds, homes per building, mix, rent |
+| `params` | Setbacks, max stories / coverage / FAR, layout (rows or lots, street width, front yard, open space), parking ratios per home and per use, parking mode and levels, stall geometry, ADA mode, EV-ready %, zoning name |
+| `typologies` | Building types: use, size, stories, floor height, beds, homes or keys per building, retail floors, garage spaces, lot size, mix, rent, hard cost, operating costs |
 | `elements` | Every placed item in local feet from the centroid: type, category, position, size, rotation, lock |
 | `metrics` | Last computed yield and checks |
 | `finance` | Pro forma assumptions |
@@ -406,18 +470,24 @@ heavy production traffic.
 - Parcel lines are drawn by hand; official parcel data is not connected yet.
 - Buildings are placed in north-facing rows; irregular parcels are packed inside their setback envelope but
   rows are not rotated to fit them.
-- Surface parking only (90° stalls, two-way aisles).
-- Buildings are massing blocks: no cores, corridors or unit layouts inside them.
+- Parking is 90° stalls with two-way aisles; garages and underground levels are sized by area per stall, not
+  drawn ramp by ramp.
+- Buildings are massing blocks: no cores, corridors or unit layouts inside them. Towers are simple extrusions
+  (no stepbacks).
+- Commercial and industrial models are simplified: rent per sf with a leasable share and operating-cost %;
+  data center rent per sf stands in for per-kW pricing; no dock doors, trailer stalls or drive-through stacking yet.
+- Lots & streets layouts use straight streets on a rectangular grid; cul-de-sacs and curved streets are not drawn.
 
 ---
 
 ## Roadmap
 
 - FEMA flood zones, official parcel boundaries and lookup by APN (US counties, Canadian provinces), SSURGO soils and slope
-- Structured and podium parking, angled stalls, one-way aisles, fire-lane checks
+- Angled stalls, one-way aisles, fire-lane checks; garage ramps and podium parking under buildings
 - Rotated rows for irregular parcels; building cores, corridors and unit layouts
 - Share links, comments and annotations in the UI; team workspaces
 - Revit add-in and native SketchUp files
-- Industrial, retail, hotel and data-center typologies
+- Dock doors and trailer parking for industrial, drive-through stacking for retail, MW sizing for data centers
+- Cul-de-sacs and curved streets for subdivisions; tower stepbacks
 - Levered returns (IRR, equity multiple), regional cost and rent libraries
 - Chat with your plan, and an MCP connection so AI assistants can create and edit plans

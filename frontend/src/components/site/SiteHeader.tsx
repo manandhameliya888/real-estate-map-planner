@@ -228,7 +228,7 @@ function SolutionsMenu() {
             const Icon = TYPOLOGY_ICONS[t.slug];
             return (
               <li key={t.slug}>
-                <Link href={`/solutions/typologies/${t.slug}`} className="group flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50">
+                <Link href={`/solutions/typologies/${t.slug}`} className="group flex items-center gap-3 rounded-lg px-3 py-1.5 hover:bg-slate-50">
                   <Icon size={20} className="shrink-0 text-slate-700 group-hover:text-teal-600" />
                   <span className="font-semibold">{t.name}</span>
                   {t.status !== 'live' && <StatusBadge status={t.status} />}

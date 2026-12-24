@@ -255,8 +255,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
 
     loadDemo: (opts) => {
       const template = findTemplate(opts?.template);
-      const boundary =
-        opts?.widthFt && opts?.depthFt ? demoParcelPolygon(DEMO_CENTER, opts.widthFt, opts.depthFt) : demoBoundary;
+      // Each building type has a typical parcel; an explicit size wins
+      const size = opts?.widthFt && opts?.depthFt ? { widthFt: opts.widthFt, depthFt: opts.depthFt } : template?.demoParcel;
+      const boundary = size ? demoParcelPolygon(DEMO_CENTER, size.widthFt, size.depthFt) : demoBoundary;
       const base = {
         boundary,
         centroid: DEMO_CENTER,

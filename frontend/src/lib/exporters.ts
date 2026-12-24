@@ -2,7 +2,8 @@
  * Client-side plan exports: DXF (CAD, feet), CSV (quantity takeoff + pro forma) and GLB (3D massing).
  * All coordinates are local feet: x east, y north, origin at the plan's fixed centroid.
  */
-import { boundingBox, computeFinance, dwellingsPerBuilding, elementCorners, insetBounds, polygonToLocalFt } from './geo';
+import { boundingBox, buildingHeightFt, computeFinance, dwellingsPerBuilding, elementCorners, insetBounds, polygonToLocalFt, useOf } from './geo';
+import { USE_DEFAULTS } from './types';
 import type { FinanceInputs, GeoPoint, GeoPolygon, PlanElement, ProjectMetrics, SiteParams, UnitTypology } from './types';
 
 export type ExportPlan = {
@@ -39,12 +40,18 @@ const LAYERS: Array<[string, number]> = [
   ['PARKING_ADA', 4], // cyan
   ['PARKING_EV', 3],
   ['DRIVE_AISLES', 9],
+  ['PARKING_STRUCTURE', 8],
+  ['STREETS', 251],
+  ['LOTS', 52],
   ['OPEN_SPACE', 62],
   ['LABELS', 7],
 ];
 
 function layerFor(el: PlanElement): string {
   if (el.category === 'building') return 'BUILDINGS';
+  if (el.type === 'lot') return 'LOTS';
+  if (el.type === 'street') return 'STREETS';
+  if (el.type === 'parking_garage') return 'PARKING_STRUCTURE';
   if (el.type === 'ada_stall') return 'PARKING_ADA';
   if (el.type === 'ev_stall') return 'PARKING_EV';
   if (el.type === 'drive_aisle') return 'DRIVE_AISLES';
@@ -164,20 +171,34 @@ export function buildCsv(plan: ExportPlan): string {
   rows.push(['Bedrooms', m.bedCount ?? 0]);
   rows.push(['Density (du/ac)', m.densityUnitsPerAcre ?? 0]);
   rows.push(['Gross floor area (sf)', m.gfaSqFt]);
+  rows.push(['Commercial floor area (sf)', m.commercialSqFt ?? 0]);
+  rows.push(['Hotel keys', m.hotelKeys ?? 0]);
+  rows.push(['Lots', m.lotCount ?? 0]);
   rows.push(['Lot coverage (%)', m.lotCoveragePct]);
   rows.push(['FAR', m.far]);
   rows.push(['Parking stalls', m.parkingStalls]);
   rows.push(['Required stalls', m.requiredStalls ?? 0]);
+  rows.push(['Garage stalls', m.garageStalls ?? 0]);
+  rows.push(['Underground stalls', m.undergroundStalls ?? 0]);
+  rows.push(['Private garage / driveway stalls', m.privateStalls ?? 0]);
   rows.push(['Accessible stalls', m.adaStalls]);
   rows.push(['EV-ready stalls', m.evStalls ?? 0]);
   rows.push(['Compliance flags', m.setbackViolations.join('; ') || 'none']);
   blank();
 
-  rows.push(['BUILDING TYPES', 'Buildings', 'Homes / building', 'Homes', 'Beds', 'Stories', 'Footprint (sf each)', 'Floor area (sf)', 'Rent / month']);
+  rows.push(['BUILDING TYPES', 'Use', 'Buildings', 'Homes / building', 'Homes', 'Beds', 'Hotel keys', 'Stories', 'Height (ft)', 'Floor area (sf)', 'Rent', 'Rent basis']);
   for (const t of plan.typologies) {
     const n = plan.elements.filter((e) => e.typologyId === t.id && e.category === 'building').length;
     const per = dwellingsPerBuilding(t);
-    rows.push([t.name, n, per, n * per, n * per * (t.beds ?? 1), t.stories, t.widthFt * t.depthFt, n * t.widthFt * t.depthFt * t.stories, t.rentMonthly ?? plan.finance.defaultRentMonthly]);
+    const use = useOf(t);
+    const gfa = m.gfaMix?.[t.id] ?? n * t.widthFt * t.depthFt * t.stories;
+    const rent =
+      use === 'residential'
+        ? [t.rentMonthly ?? plan.finance.defaultRentMonthly, 'per home / month']
+        : use === 'hotel'
+          ? [t.rentMonthly ?? 0, 'per key / month']
+          : [t.rentPerSfYear ?? USE_DEFAULTS[use].rentPerSfYear, 'per leasable sf / year'];
+    rows.push([t.name, USE_DEFAULTS[use].label, n, per, n * per, n * per * (t.beds ?? 1), use === 'hotel' ? n * (t.unitsPerBuilding ?? 0) : 0, t.stories, Math.round(buildingHeightFt(t)), gfa, rent[0], rent[1]]);
   }
   blank();
 
@@ -190,7 +211,8 @@ export function buildCsv(plan: ExportPlan): string {
   rows.push(['Contingency', f.contingency]);
   rows.push(['Financing & carry', f.financing]);
   rows.push(['Total development cost', f.totalCost]);
-  rows.push(['Cost per home', f.costPerUnit]);
+  rows.push([m.unitCount > 0 ? 'Cost per home' : (m.hotelKeys ?? 0) > 0 ? 'Cost per key' : 'Cost per unit', f.costPerUnit]);
+  rows.push(['Cost per gross sf', f.costPerSf ?? 0]);
   rows.push(['Gross rent / year', f.grossRent]);
   rows.push(['Effective gross income / year', f.egi]);
   rows.push(['Operating expenses / year', f.opex]);
@@ -237,7 +259,9 @@ export async function buildGlb(plan: ExportPlan): Promise<ArrayBuffer> {
     if (el.visible === false) continue;
     const typo = plan.typologies.find((t) => t.id === el.typologyId);
     if (el.category === 'building') {
-      extrude(elementCorners(el), (typo?.stories ?? 1) * STORY_FT, '#3b82f6', el.label);
+      extrude(elementCorners(el), buildingHeightFt(typo), '#3b82f6', el.label);
+    } else if (el.type === 'parking_garage') {
+      extrude(elementCorners(el), (el.levels ?? 1) * STORY_FT, '#94a3b8', el.label);
     } else {
       const color = el.type === 'ada_stall' ? '#0284c7' : el.type === 'ev_stall' ? '#16a34a' : el.category === 'parking' || el.category === 'circulation' ? '#4b5563' : '#86efac';
       extrude(elementCorners(el), 0.4, color, el.label);

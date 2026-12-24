@@ -9,6 +9,9 @@ const TYPE_COLORS: Record<string, string> = {
   ev_stall: '#16a34a',
   guest_parking: '#475569',
   drive_aisle: '#334155',
+  street: '#3f3f46',
+  lot: '#ecfccb',
+  parking_garage: '#94a3b8',
   flex_plot: '#86efac',
   garden: '#16a34a',
   retention_pond: '#38bdf8',
@@ -41,7 +44,8 @@ export function elementColor(el: PlanElement, typologies: UnitTypology[]) {
 export const CATEGORY_LABELS: Record<PlanElementCategory, string> = {
   building: 'Buildings',
   parking: 'Parking',
-  circulation: 'Drive aisles',
+  circulation: 'Streets & drive aisles',
+  lot: 'Lots',
   flex: 'Flex / open space',
   landscaping: 'Landscaping',
   amenity: 'Amenities',
@@ -50,6 +54,7 @@ export const CATEGORY_LABELS: Record<PlanElementCategory, string> = {
 
 /** Draw order: ground-level things first, buildings on top. */
 export const CATEGORY_ORDER: PlanElementCategory[] = [
+  'lot',
   'circulation',
   'flex',
   'landscaping',

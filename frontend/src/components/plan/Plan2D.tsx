@@ -244,7 +244,8 @@ export function Plan2D({ interactive = true, className = '' }: { interactive?: b
               );
             })}
             {visible.map((el) => {
-              if (el.category !== 'building' || el.id === dragging) return null;
+              const labelled = el.category === 'building' || el.type === 'parking_garage' || el.type === 'street' || (el.type === 'garden' && /park/i.test(el.label));
+              if (!labelled || el.id === dragging) return null;
               const bb = elementBounds(el);
               const wPx = (bb.maxX - bb.minX) * view.scale;
               const hPx = (bb.maxY - bb.minY) * view.scale;
@@ -361,10 +362,10 @@ function ElementShape({
         closed
         fill={color}
         opacity={el.type === 'flex_plot' ? 0.75 : 1}
-        stroke={selected ? '#facc15' : flagged ? '#ef4444' : isStall ? '#e2e8f0' : '#0f172a'}
+        stroke={selected ? '#facc15' : flagged ? '#ef4444' : isStall ? '#e2e8f0' : el.type === 'lot' ? '#84cc16' : '#0f172a'}
         strokeWidth={selected ? 3 : flagged ? 2.5 : isStall ? 1 : el.category === 'building' ? 1.2 : 0.6}
         strokeScaleEnabled={false}
-        dash={el.type === 'flex_plot' ? [4, 3] : undefined}
+        dash={el.type === 'flex_plot' ? [4, 3] : el.type === 'lot' ? [3, 3] : undefined}
       />
     </Group>
   );

@@ -7,18 +7,62 @@ export type GeoPolygon = {
   coordinates: number[][][]; // [lng, lat] rings
 };
 
+/** What a building is used for. Drives parking demand, income model, floor height and cost defaults. */
+export type BuildingUse =
+  | 'residential'
+  | 'hotel'
+  | 'office'
+  | 'medical'
+  | 'retail'
+  | 'industrial'
+  | 'storage'
+  | 'datacenter';
+
+/** How the site is laid out: rows of buildings around parking, or lots along internal streets. */
+export type SiteLayout = 'rows' | 'lots';
+
+/** Where shared parking goes: a surface lot, a parking garage on site, or below grade under the site. */
+export type ParkingMode = 'surface' | 'garage' | 'underground';
+
 export type UnitTypology = {
   id: string;
   name: string;
+  /** Default 'residential'. */
+  use?: BuildingUse;
   widthFt: number;
   depthFt: number;
   stories: number;
   /** Bedrooms per unit (for bed counts in the yield panel) */
   beds?: number;
-  /** Dwelling units in one building of this type (1 for a townhome, e.g. 12 for a 3-storey walk-up). Default 1. */
+  /**
+   * Residential: dwelling units in one building (1 for a townhome, e.g. 12 for a 3-storey walk-up).
+   * Hotel: guest rooms (keys) in one building. Ignored for other uses. Default 1.
+   */
   unitsPerBuilding?: number;
-  /** Market rent per home per month; falls back to the plan's default rent. */
+  /**
+   * Residential: market rent per home per month (falls back to the plan's default rent).
+   * Hotel: room revenue per key per month (ADR × occupancy × 30.4).
+   */
   rentMonthly?: number;
+  /** Commercial uses: net rent per leasable sf per year. Residential: rent for its ground-floor retail. */
+  rentPerSfYear?: number;
+  /** Leasable ÷ gross floor area, in percent (commercial uses). */
+  efficiencyPct?: number;
+  /** Operating costs as % of income (commercial and hotel). */
+  opexPct?: number;
+  /** Residential: operating costs per home per year; falls back to the plan's opex per home. */
+  opexPerHomeYear?: number;
+  /** Construction cost per gross sf; falls back to the plan's hard cost. */
+  hardCostPerSf?: number;
+  /** Floor-to-floor height in feet (default from the use: 10.5 ft homes, 13.5 ft office, 40 ft warehouse …). */
+  storyHeightFt?: number;
+  /** Residential mixed-use: ground floors of retail inside the stories (e.g. 1 for a 5-over-1). */
+  retailFloors?: number;
+  /** Private parking per home (garage or driveway), counted toward the requirement. */
+  garageSpaces?: number;
+  /** Lots-and-streets layout: lot size for one building of this type. */
+  lotWidthFt?: number;
+  lotDepthFt?: number;
   minNeighborSetbackFt: number;
   canMirror: boolean;
   canRotate: boolean;
@@ -43,6 +87,19 @@ export type SiteParams = {
   parkingStallWidthFt?: number;
   parkingStallDepthFt?: number;
   driveAisleWidthFt?: number;
+  /** Stalls per 1,000 sf of floor area by non-residential use (hotel: per room). Missing uses use DEFAULT_PARKING_RATIOS. */
+  parkingRatios?: Partial<Record<BuildingUse, number>>;
+  /** Shared parking: surface lot (default), parking garage or underground. */
+  parkingMode?: ParkingMode;
+  /** Maximum levels of a parking garage (default 4) or below-grade parking (default 2). */
+  garageLevels?: number;
+  undergroundLevels?: number;
+  /** 'rows' (default) or 'lots' — lots along internal streets for houses, duplexes and manufactured homes. */
+  siteLayout?: SiteLayout;
+  /** Lots layout: street right-of-way width, house setback from the street, and share of land kept as a park. */
+  streetWidthFt?: number;
+  frontYardFt?: number;
+  openSpacePct?: number;
 };
 
 export type AdaMode = 'table' | 'percent';
@@ -54,6 +111,7 @@ export type PlanElementCategory =
   | 'landscaping'
   | 'flex'
   | 'circulation'
+  | 'lot'
   | 'custom';
 
 export type PlanElementType =
@@ -72,6 +130,9 @@ export type PlanElementType =
   | 'fencing'
   | 'gate'
   | 'flex_plot'
+  | 'parking_garage'
+  | 'street'
+  | 'lot'
   | 'custom';
 
 export type FlexUse =
@@ -96,6 +157,11 @@ export type PlanElement = {
   rotationDeg: number;
   typologyId?: string;
   flexUse?: FlexUse;
+  /** Parking garages: levels, stalls provided, and how many of those are accessible / EV-ready. */
+  levels?: number;
+  capacity?: number;
+  adaCount?: number;
+  evCount?: number;
   locked?: boolean;
   visible?: boolean;
 };
@@ -118,6 +184,20 @@ export type ProjectMetrics = {
   requiredStalls?: number;
   densityUnitsPerAcre?: number;
   evStalls?: number;
+  /** Added in v0.3 — floor area and building count per typology, and non-residential totals. */
+  gfaMix?: Record<string, number>;
+  buildingMix?: Record<string, number>;
+  /** Non-residential gross floor area by use (includes ground-floor retail in mixed-use buildings). */
+  sqftByUse?: Partial<Record<BuildingUse, number>>;
+  commercialSqFt?: number;
+  hotelKeys?: number;
+  lotCount?: number;
+  avgLotSqFt?: number;
+  /** Stalls in parking garages, below grade, and private garage or driveway spaces. */
+  garageStalls?: number;
+  undergroundStalls?: number;
+  privateStalls?: number;
+  undergroundLevelsUsed?: number;
 };
 
 /** Cost and income assumptions for the live pro forma. Money in the plan's currency (USD by default). */
@@ -126,6 +206,9 @@ export type FinanceInputs = {
   /** Hard cost per gross square foot of building */
   hardCostPerSf: number;
   parkingCostPerStall: number;
+  /** Cost per stall in a parking garage and below grade (optional; defaults in DEFAULT_FINANCE). */
+  garageCostPerStall?: number;
+  undergroundCostPerStall?: number;
   /** Site work (grading, utilities, paving, landscaping) per square foot of land */
   siteworkPerSf: number;
   softCostPct: number; // of hard + parking + site work
@@ -148,6 +231,12 @@ export type FinanceResult = {
   land: number;
   totalCost: number;
   costPerUnit: number;
+  /** Total cost per gross sf of building. */
+  costPerSf?: number;
+  /** Income split: homes, commercial space, hotel rooms (per year, before vacancy). */
+  residentialIncome?: number;
+  commercialIncome?: number;
+  hotelIncome?: number;
   grossRent: number; // per year
   egi: number;
   opex: number;
@@ -261,6 +350,13 @@ export const DEFAULT_SITE_PARAMS: SiteParams = {
   parkingStallWidthFt: 9,
   parkingStallDepthFt: 18,
   driveAisleWidthFt: 24,
+  parkingMode: 'surface',
+  garageLevels: 4,
+  undergroundLevels: 2,
+  siteLayout: 'rows',
+  streetWidthFt: 50,
+  frontYardFt: 20,
+  openSpacePct: 8,
 };
 
 export const DEFAULT_FINANCE: FinanceInputs = {
@@ -271,12 +367,43 @@ export const DEFAULT_FINANCE: FinanceInputs = {
   softCostPct: 15,
   contingencyPct: 5,
   financingPct: 4,
+  garageCostPerStall: 30_000,
+  undergroundCostPerStall: 55_000,
   defaultRentMonthly: 1_900,
   otherIncomeMonthly: 50,
   vacancyPct: 5,
   opexPerUnitYear: 6_000,
   capRatePct: 5.5,
 };
+
+/** Typical suburban US parking requirements (stalls per 1,000 sf; hotel per room). Always check local code. */
+export const DEFAULT_PARKING_RATIOS: Record<BuildingUse, number> = {
+  residential: 0, // residential uses stalls per home (SiteParams.parkingStallsPerUnit)
+  hotel: 1,
+  office: 3,
+  medical: 4.5,
+  retail: 4,
+  industrial: 0.5,
+  storage: 0.15,
+  datacenter: 0.3,
+};
+
+/** Defaults per use, applied when a building type doesn't set its own. */
+export const USE_DEFAULTS: Record<
+  BuildingUse,
+  { label: string; storyHeightFt: number; efficiencyPct: number; opexPct: number; rentPerSfYear: number; hardCostPerSf: number }
+> = {
+  residential: { label: 'Residential', storyHeightFt: 10.5, efficiencyPct: 85, opexPct: 0, rentPerSfYear: 30, hardCostPerSf: 150 },
+  hotel: { label: 'Hotel', storyHeightFt: 10.5, efficiencyPct: 100, opexPct: 68, rentPerSfYear: 0, hardCostPerSf: 230 },
+  office: { label: 'Office', storyHeightFt: 13.5, efficiencyPct: 87, opexPct: 12, rentPerSfYear: 30, hardCostPerSf: 250 },
+  medical: { label: 'Medical office', storyHeightFt: 14, efficiencyPct: 88, opexPct: 10, rentPerSfYear: 34, hardCostPerSf: 330 },
+  retail: { label: 'Retail', storyHeightFt: 18, efficiencyPct: 98, opexPct: 8, rentPerSfYear: 26, hardCostPerSf: 190 },
+  industrial: { label: 'Industrial', storyHeightFt: 40, efficiencyPct: 98, opexPct: 5, rentPerSfYear: 9, hardCostPerSf: 95 },
+  storage: { label: 'Self-storage', storyHeightFt: 10, efficiencyPct: 75, opexPct: 35, rentPerSfYear: 16, hardCostPerSf: 85 },
+  datacenter: { label: 'Data center', storyHeightFt: 22, efficiencyPct: 70, opexPct: 20, rentPerSfYear: 180, hardCostPerSf: 1000 },
+};
+
+export const BUILDING_USES = Object.keys(USE_DEFAULTS) as BuildingUse[];
 
 export const DEAL_STATUSES: DealStatus[] = ['active', 'paused', 'won', 'lost', 'completed'];
 

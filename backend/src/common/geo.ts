@@ -1,5 +1,6 @@
 // NOTE: this file is shared verbatim with frontend/src/lib/geo.ts — keep them identical.
 import type {
+  BuildingUse,
   FinanceResult,
   FinanceInputs,
   GeoPoint,
@@ -9,6 +10,7 @@ import type {
   SiteParams,
   UnitTypology,
 } from './types';
+import { DEFAULT_PARKING_RATIOS, USE_DEFAULTS } from './types';
 
 export type LocalPt = { xFt: number; yFt: number };
 
@@ -207,17 +209,111 @@ export function adaStallsNeeded(requiredStalls: number, params: Pick<SiteParams,
   return Math.max(1, Math.ceil((requiredStalls * params.adaStallPct) / 100));
 }
 
+// ------------------------------------------------------------------ building uses
+
+/** Gross sf of a garage per stall (ramps, aisles, structure) and of below-grade parking. */
+export const GARAGE_SF_PER_STALL = 330;
+export const UNDERGROUND_SF_PER_STALL = 350;
+/** Floor-to-floor height used for ground-floor retail in mixed-use buildings. */
+export const RETAIL_FLOOR_FT = 16;
+
+export function useOf(typo?: Pick<UnitTypology, 'use'>): BuildingUse {
+  return typo?.use ?? 'residential';
+}
+
+export function storyHeightFt(typo?: Pick<UnitTypology, 'use' | 'storyHeightFt'>): number {
+  return typo?.storyHeightFt ?? USE_DEFAULTS[useOf(typo)].storyHeightFt;
+}
+
+/** Height to the roof: ground-floor retail floors are taller than the floors above. */
+export function buildingHeightFt(typo?: Pick<UnitTypology, 'use' | 'storyHeightFt' | 'stories' | 'retailFloors'>): number {
+  const stories = typo?.stories ?? 1;
+  const retail = Math.min(stories, useOf(typo) === 'residential' ? Math.max(0, typo?.retailFloors ?? 0) : 0);
+  return retail * RETAIL_FLOOR_FT + (stories - retail) * storyHeightFt(typo);
+}
+
+/** Dwelling units in one building of a typology: at least 1 for residential, 0 for other uses. */
+export function dwellingsPerBuilding(typo?: Pick<UnitTypology, 'unitsPerBuilding' | 'use'>): number {
+  return useOf(typo) === 'residential' ? Math.max(1, Math.round(typo?.unitsPerBuilding ?? 1)) : 0;
+}
+
+/** Guest rooms (keys) in one hotel building; 0 for other uses. */
+export function roomsPerBuilding(typo?: Pick<UnitTypology, 'unitsPerBuilding' | 'use'>): number {
+  return useOf(typo) === 'hotel' ? Math.max(1, Math.round(typo?.unitsPerBuilding ?? 1)) : 0;
+}
+
+/** Share of a building's floor area that is ground-floor retail (mixed-use residential). */
+export function retailShare(typo?: Pick<UnitTypology, 'use' | 'stories' | 'retailFloors'>): number {
+  if (!typo || useOf(typo) !== 'residential' || !typo.retailFloors) return 0;
+  return Math.min(1, Math.max(0, typo.retailFloors) / Math.max(1, typo.stories));
+}
+
+export function parkingRatioFor(use: BuildingUse, params: Pick<SiteParams, 'parkingRatios'>): number {
+  return params.parkingRatios?.[use] ?? DEFAULT_PARKING_RATIOS[use];
+}
+
+/** Parking stalls one building needs, given its gross floor area. */
+export function buildingParkingDemand(
+  typo: UnitTypology | undefined,
+  gfaSqFt: number,
+  params: Pick<SiteParams, 'parkingStallsPerUnit' | 'parkingRatios'>,
+): number {
+  const use = useOf(typo);
+  if (use === 'residential') {
+    return (
+      dwellingsPerBuilding(typo) * params.parkingStallsPerUnit +
+      ((gfaSqFt * retailShare(typo)) / 1000) * parkingRatioFor('retail', params)
+    );
+  }
+  if (use === 'hotel') return roomsPerBuilding(typo) * parkingRatioFor('hotel', params);
+  return (gfaSqFt / 1000) * parkingRatioFor(use, params);
+}
+
+/** Private garage / driveway spaces in one building (residential only). */
+export function privateStallsPerBuilding(typo?: UnitTypology): number {
+  return useOf(typo) === 'residential' ? Math.max(0, typo?.garageSpaces ?? 0) * dwellingsPerBuilding(typo) : 0;
+}
+
 /**
- * Live development pro forma for a plan: costs from floor area, stalls and land; income from
- * homes per building type. Back-of-the-envelope — no lease-up, phasing or debt sizing.
+ * Live development pro forma for a plan: costs from floor area (per building type), parking and land;
+ * income from homes, commercial space and hotel rooms. Back-of-the-envelope — no lease-up, phasing or debt sizing.
  */
+/** Hard cost per gross sf: the building type's own figure, else the plan default (homes) or the use default. */
+export function hardCostFor(t: UnitTypology, f: Pick<FinanceInputs, 'hardCostPerSf'>): number {
+  if (t.hardCostPerSf != null) return t.hardCostPerSf;
+  const use = useOf(t);
+  return use === 'residential' ? f.hardCostPerSf : USE_DEFAULTS[use].hardCostPerSf;
+}
+
+/** Stalls in a parking garage element: levels × footprint ÷ ~330 sf per stall. */
+export function garageCapacity(g: Pick<PlanElement, 'widthFt' | 'depthFt' | 'levels'>): number {
+  return Math.floor(((g.levels ?? 1) * g.widthFt * g.depthFt) / GARAGE_SF_PER_STALL);
+}
+
 export function computeFinance(
-  metrics: Pick<ProjectMetrics, 'unitCount' | 'unitMix' | 'gfaSqFt' | 'parkingStalls' | 'siteAreaSqFt'>,
+  metrics: Pick<ProjectMetrics, 'unitCount' | 'unitMix' | 'gfaSqFt' | 'parkingStalls' | 'siteAreaSqFt'> &
+    Partial<Pick<ProjectMetrics, 'gfaMix' | 'buildingMix' | 'garageStalls' | 'undergroundStalls' | 'privateStalls'>>,
   typologies: UnitTypology[],
   f: FinanceInputs,
 ): FinanceResult {
-  const hard = metrics.gfaSqFt * f.hardCostPerSf;
-  const parking = metrics.parkingStalls * f.parkingCostPerStall;
+  const gfaMix = metrics.gfaMix ?? {};
+  const buildingMix = metrics.buildingMix ?? {};
+  let typedGfa = 0;
+  let hard = 0;
+  for (const t of typologies) {
+    const g = gfaMix[t.id] || 0;
+    typedGfa += g;
+    hard += g * hardCostFor(t, f);
+  }
+  hard += Math.max(0, metrics.gfaSqFt - typedGfa) * f.hardCostPerSf;
+
+  const garage = metrics.garageStalls ?? 0;
+  const underground = metrics.undergroundStalls ?? 0;
+  const surface = Math.max(0, metrics.parkingStalls - garage - underground - (metrics.privateStalls ?? 0));
+  const parking =
+    surface * f.parkingCostPerStall +
+    garage * (f.garageCostPerStall ?? 30_000) +
+    underground * (f.undergroundCostPerStall ?? 55_000);
   const sitework = metrics.siteAreaSqFt * f.siteworkPerSf;
   const base = hard + parking + sitework;
   const soft = base * (f.softCostPct / 100);
@@ -226,22 +322,52 @@ export function computeFinance(
   const financing = beforeFinancing * (f.financingPct / 100);
   const totalCost = beforeFinancing + financing;
 
-  let grossRent = 0;
-  let counted = 0;
+  const keep = 1 - f.vacancyPct / 100;
+  let residentialIncome = 0;
+  let commercialIncome = 0;
+  let hotelIncome = 0;
+  let percentOpex = 0; // commercial + hotel operating costs (share of collected income)
+  let homesCounted = 0;
+  let homeOpex = 0;
+  let rooms = 0;
   for (const t of typologies) {
-    const homes = metrics.unitMix[t.id] || 0;
-    grossRent += homes * (t.rentMonthly ?? f.defaultRentMonthly) * 12;
-    counted += homes;
+    const use = useOf(t);
+    const d = USE_DEFAULTS[use];
+    const g = gfaMix[t.id] || 0;
+    if (use === 'residential') {
+      const homes = metrics.unitMix[t.id] || 0;
+      homesCounted += homes;
+      homeOpex += homes * (t.opexPerHomeYear ?? f.opexPerUnitYear);
+      residentialIncome += homes * (t.rentMonthly ?? f.defaultRentMonthly) * 12;
+      const retailSf = g * retailShare(t);
+      if (retailSf > 0) {
+        const r = retailSf * (USE_DEFAULTS.retail.efficiencyPct / 100) * (t.rentPerSfYear ?? USE_DEFAULTS.retail.rentPerSfYear);
+        commercialIncome += r;
+        percentOpex += r * keep * (USE_DEFAULTS.retail.opexPct / 100);
+      }
+    } else if (use === 'hotel') {
+      const keys = (buildingMix[t.id] || 0) * roomsPerBuilding(t);
+      rooms += keys;
+      const r = keys * (t.rentMonthly ?? 0) * 12;
+      hotelIncome += r;
+      percentOpex += r * keep * ((t.opexPct ?? d.opexPct) / 100);
+    } else {
+      const r = g * ((t.efficiencyPct ?? d.efficiencyPct) / 100) * (t.rentPerSfYear ?? d.rentPerSfYear);
+      commercialIncome += r;
+      percentOpex += r * keep * ((t.opexPct ?? d.opexPct) / 100);
+    }
   }
   // Homes not tied to a typology (e.g. hand-placed) earn the default rent
-  grossRent += Math.max(0, metrics.unitCount - counted) * f.defaultRentMonthly * 12;
+  residentialIncome += Math.max(0, metrics.unitCount - homesCounted) * f.defaultRentMonthly * 12;
   const other = metrics.unitCount * f.otherIncomeMonthly * 12;
-  const egi = (grossRent + other) * (1 - f.vacancyPct / 100);
-  const opex = metrics.unitCount * f.opexPerUnitYear;
+  const grossRent = residentialIncome + commercialIncome + hotelIncome;
+  const egi = (grossRent + other) * keep;
+  const opex = homeOpex + Math.max(0, metrics.unitCount - homesCounted) * f.opexPerUnitYear + percentOpex;
   const noi = egi - opex;
   const yieldOnCost = totalCost > 0 ? noi / totalCost : 0;
   const value = f.capRatePct > 0 ? noi / (f.capRatePct / 100) : 0;
   const profit = value - totalCost;
+  const perUnit = metrics.unitCount > 0 ? metrics.unitCount : rooms;
   return {
     hard,
     parking,
@@ -251,7 +377,11 @@ export function computeFinance(
     financing,
     land: f.landCost,
     totalCost,
-    costPerUnit: metrics.unitCount > 0 ? totalCost / metrics.unitCount : 0,
+    costPerUnit: perUnit > 0 ? totalCost / perUnit : 0,
+    costPerSf: metrics.gfaSqFt > 0 ? totalCost / metrics.gfaSqFt : 0,
+    residentialIncome,
+    commercialIncome,
+    hotelIncome,
     grossRent,
     egi,
     opex,
@@ -264,9 +394,13 @@ export function computeFinance(
   };
 }
 
-/** Dwelling units in one building of a typology (at least 1). */
-export function dwellingsPerBuilding(typo?: Pick<UnitTypology, 'unitsPerBuilding'>): number {
-  return Math.max(1, Math.round(typo?.unitsPerBuilding ?? 1));
+/** Below-grade parking needed for `stalls`: levels used (capped) and the stalls those levels hold. */
+export function undergroundFor(stalls: number, envelopeSqFt: number, maxLevels: number) {
+  if (stalls <= 0 || envelopeSqFt <= 0 || maxLevels <= 0) return { levels: 0, capacity: 0 };
+  const perLevel = Math.floor(envelopeSqFt / UNDERGROUND_SF_PER_STALL);
+  if (perLevel <= 0) return { levels: 0, capacity: 0 };
+  const levels = Math.min(maxLevels, Math.ceil(stalls / perLevel));
+  return { levels, capacity: levels * perLevel };
 }
 
 export function computeMetrics(
@@ -292,33 +426,75 @@ export function computeMetrics(
 
   const buildings = elements.filter((e) => e.category === 'building');
   const unitMix: Record<string, number> = {};
+  const gfaMix: Record<string, number> = {};
+  const buildingMix: Record<string, number> = {};
+  const sqftByUse: Partial<Record<BuildingUse, number>> = {};
   let gfaSqFt = 0;
   let bedCount = 0;
+  let hotelKeys = 0;
+  let demand = 0;
+  let privateStalls = 0;
   const tooTall = new Set<string>();
   let unitCount = 0;
   for (const b of buildings) {
     const key = b.typologyId || b.label;
     const typo = typologies.find((t) => t.id === b.typologyId);
-    const dwellings = dwellingsPerBuilding(typo);
-    unitMix[key] = (unitMix[key] || 0) + dwellings;
-    unitCount += dwellings;
+    const use = useOf(typo);
     const stories = typo?.stories ?? 1;
-    gfaSqFt += b.widthFt * b.depthFt * stories;
-    bedCount += (typo?.beds ?? 1) * dwellings;
+    const gfa = b.widthFt * b.depthFt * stories;
+    gfaSqFt += gfa;
+    gfaMix[key] = (gfaMix[key] || 0) + gfa;
+    buildingMix[key] = (buildingMix[key] || 0) + 1;
+    demand += buildingParkingDemand(typo, gfa, params);
+    privateStalls += privateStallsPerBuilding(typo);
+    if (use === 'residential') {
+      const dwellings = dwellingsPerBuilding(typo);
+      unitMix[key] = (unitMix[key] || 0) + dwellings;
+      unitCount += dwellings;
+      bedCount += (typo?.beds ?? 1) * dwellings;
+      const retail = gfa * retailShare(typo);
+      if (retail > 0) sqftByUse.retail = (sqftByUse.retail || 0) + retail;
+    } else {
+      sqftByUse[use] = (sqftByUse[use] || 0) + gfa;
+      hotelKeys += roomsPerBuilding(typo);
+    }
     if (typo && stories > params.maxStories) tooTall.add(typo.name);
   }
+  const requiredStalls = Math.ceil(demand - 1e-9);
 
-  const parkingStalls = elements.filter(
+  const surfaceStalls = elements.filter(
     (e) =>
       e.type === 'parking_stall' ||
       e.type === 'ada_stall' ||
       e.type === 'ev_stall' ||
       e.type === 'guest_parking',
   ).length;
-  const adaStalls = elements.filter((e) => e.type === 'ada_stall').length;
-  const evStalls = elements.filter((e) => e.type === 'ev_stall').length;
+  const garages = elements.filter((e) => e.type === 'parking_garage');
+  // Capacity follows the garage's size and levels, so resizing it in the editor updates the count
+  const garageCaps = garages.map(garageCapacity);
+  const garageStalls = garageCaps.reduce((s, c) => s + c, 0);
+  let undergroundStalls = 0;
+  let undergroundLevelsUsed = 0;
+  let undergroundAda = 0;
+  let undergroundEv = 0;
+  if ((params.parkingMode ?? 'surface') === 'underground') {
+    const short = requiredStalls - privateStalls - surfaceStalls - garageStalls;
+    const u = undergroundFor(short, buildableAreaSqFt, params.undergroundLevels ?? 2);
+    undergroundStalls = u.capacity;
+    undergroundLevelsUsed = u.levels;
+    undergroundAda = adaStallsNeeded(u.capacity, params);
+    undergroundEv = Math.ceil((u.capacity * (params.evReadyPct ?? 0)) / 100 - 1e-9);
+  }
+  const parkingStalls = surfaceStalls + garageStalls + undergroundStalls + privateStalls;
+  const adaStalls =
+    elements.filter((e) => e.type === 'ada_stall').length +
+    garageCaps.reduce((s, c) => s + adaStallsNeeded(c, params), 0) +
+    undergroundAda;
+  const evStalls =
+    elements.filter((e) => e.type === 'ev_stall').length +
+    garageCaps.reduce((s, c) => s + Math.ceil((c * (params.evReadyPct ?? 0)) / 100 - 1e-9), 0) +
+    undergroundEv;
   const parkingRatio = unitCount > 0 ? parkingStalls / unitCount : 0;
-  const requiredStalls = Math.ceil(unitCount * params.parkingStallsPerUnit);
 
   const coverageFootprint = buildings.reduce(
     (sum, b) => sum + b.widthFt * b.depthFt,
@@ -362,11 +538,12 @@ export function computeMetrics(
   if (far > params.maxFar) {
     setbackViolations.push(`FAR ${far.toFixed(2)} exceeds max ${params.maxFar}`);
   }
-  if (unitCount > 0 && parkingStalls < requiredStalls) {
-    setbackViolations.push(
-      `Parking ${parkingStalls} of ${requiredStalls} required stalls (${params.parkingStallsPerUnit}/unit)`,
-    );
+  if (requiredStalls > 0 && parkingStalls < requiredStalls) {
+    setbackViolations.push(`Parking ${parkingStalls} of ${requiredStalls} required stalls`);
   }
+
+  const lots = elements.filter((e) => e.type === 'lot');
+  const commercialSqFt = Object.values(sqftByUse).reduce((s, v) => s + (v || 0), 0);
 
   return {
     siteAreaSqFt,
@@ -385,6 +562,17 @@ export function computeMetrics(
     bedCount,
     requiredStalls,
     densityUnitsPerAcre: siteAreaSqFt > 0 ? unitCount / (siteAreaSqFt / SQFT_PER_ACRE) : 0,
+    gfaMix,
+    buildingMix,
+    sqftByUse,
+    commercialSqFt,
+    hotelKeys,
+    lotCount: lots.length,
+    avgLotSqFt: lots.length ? lots.reduce((s, l) => s + l.widthFt * l.depthFt, 0) / lots.length : 0,
+    garageStalls,
+    undergroundStalls,
+    privateStalls,
+    undergroundLevelsUsed,
   };
 }
 

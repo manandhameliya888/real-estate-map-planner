@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import { DEFAULT_FINANCE, ProjectDocument } from '../common/types';
-import { computeFinance, elementCorners, polygonToLocalFt } from '../common/geo';
+import { computeFinance, elementCorners, polygonToLocalFt, useOf } from '../common/geo';
 
 const INK = rgb(0.1, 0.12, 0.15);
 const MUTED = rgb(0.42, 0.45, 0.5);
@@ -28,15 +28,28 @@ export class ExportService {
     const typoName = (id: string) => project.typologies.find((t) => t.id === id)?.name ?? id;
 
     let y = height - 108;
+    const sf = (n: number) => `${Math.round(n).toLocaleString()} sf`;
+    const parkingParts = [
+      (m.garageStalls ?? 0) > 0 ? `${m.garageStalls} garage` : '',
+      (m.undergroundStalls ?? 0) > 0 ? `${m.undergroundStalls} below grade` : '',
+      (m.privateStalls ?? 0) > 0 ? `${m.privateStalls} private` : '',
+    ].filter(Boolean);
+    const yieldRows: Array<[string, string]> = [];
+    if (m.unitCount > 0) {
+      yieldRows.push(['Homes', `${m.unitCount}${m.bedCount ? ` · ${m.bedCount} bedrooms` : ''}`]);
+      yieldRows.push(['Density', m.densityUnitsPerAcre !== undefined ? `${m.densityUnitsPerAcre.toFixed(1)} du/ac` : '—']);
+    }
+    if ((m.lotCount ?? 0) > 0) yieldRows.push(['Lots', `${m.lotCount} · avg ${sf(m.avgLotSqFt ?? 0)}`]);
+    if ((m.commercialSqFt ?? 0) - (m.sqftByUse?.hotel ?? 0) > 0) yieldRows.push(['Commercial floor area', sf((m.commercialSqFt ?? 0) - (m.sqftByUse?.hotel ?? 0))]);
+    if ((m.hotelKeys ?? 0) > 0) yieldRows.push(['Hotel keys', String(m.hotelKeys)]);
     y = section(page, bold, font, 'Yield', 40, y, [
-      ['Homes', String(m.unitCount)],
-      ['Bedrooms', String(m.bedCount ?? '—')],
-      ['Density', m.densityUnitsPerAcre !== undefined ? `${m.densityUnitsPerAcre.toFixed(1)} du/ac` : '—'],
-      ['Gross floor area', `${Math.round(m.gfaSqFt).toLocaleString()} sf`],
+      ...yieldRows,
+      ['Gross floor area', sf(m.gfaSqFt)],
       ['Site area', `${(m.siteAreaSqFt / 43560).toFixed(2)} ac (${Math.round(m.siteAreaSqFt).toLocaleString()} sf)`],
       ['Lot coverage', `${m.lotCoveragePct.toFixed(1)}% (max ${p.maxLotCoveragePct}%)`],
       ['FAR', `${m.far.toFixed(2)} (max ${p.maxFar})`],
-      ['Parking', `${m.parkingStalls} of ${m.requiredStalls ?? '—'} required · ${m.adaStalls} accessible · ${m.evStalls ?? 0} EV-ready`],
+      ['Parking', `${m.parkingStalls} of ${m.requiredStalls ?? '—'} required · ${m.adaStalls} accessible · ${m.evStalls ?? 0} EV`],
+      ...(parkingParts.length ? ([['', parkingParts.join(' · ')]] as Array<[string, string]>) : []),
       ['Zoning', `${p.zoningDistrict} · setbacks ${p.frontSetbackFt}/${p.sideSetbackFt}/${p.rearSetbackFt} ft`],
     ]);
 
@@ -44,16 +57,29 @@ export class ExportService {
       page,
       bold,
       font,
-      'Unit mix',
+      'Program mix',
       40,
       y - 8,
-      Object.entries(m.unitMix).map(([k, v]) => [typoName(k).slice(0, 34), `${v} homes`]),
+      project.typologies
+        .filter((t) => (m.buildingMix?.[t.id] ?? 0) > 0 || (m.unitMix[t.id] ?? 0) > 0)
+        .slice(0, 6)
+        .map((t): [string, string] => {
+          const use = useOf(t);
+          const nb = m.buildingMix?.[t.id] ?? 0;
+          const what =
+            use === 'residential'
+              ? `${m.unitMix[t.id] ?? 0} homes`
+              : use === 'hotel'
+                ? `${nb * (t.unitsPerBuilding ?? 0)} keys`
+                : sf(m.gfaMix?.[t.id] ?? 0);
+          return [typoName(t.id).slice(0, 34), `${what} · ${nb} bldg`];
+        }),
     );
 
     const f = { ...DEFAULT_FINANCE, ...(project.finance || {}) };
     const r = computeFinance(m, project.typologies, f);
     y = section(page, bold, font, 'Costs & returns (estimate)', 40, y - 8, [
-      ['Total development cost', `${money(r.totalCost)} (${money(r.costPerUnit)} / home)`],
+      ['Total development cost', `${money(r.totalCost)} (${m.unitCount > 0 ? `${money(r.costPerUnit)} / home` : (m.hotelKeys ?? 0) > 0 ? `${money(r.costPerUnit)} / key` : `${money(r.costPerSf ?? 0)} / sf`})`],
       ['Net operating income', `${money(r.noi)} / yr`],
       ['Yield on cost', `${pct(r.yieldOnCost, 2)} vs ${f.capRatePct}% cap rate`],
       ['Value at cap rate', money(r.value)],
@@ -95,7 +121,13 @@ export class ExportService {
     for (const el of project.elements) {
       if (el.visible === false) continue;
       const color =
-        el.category === 'building'
+        el.type === 'lot'
+          ? rgb(0.93, 0.99, 0.8)
+          : el.type === 'street'
+            ? rgb(0.25, 0.25, 0.28)
+            : el.type === 'parking_garage'
+              ? rgb(0.58, 0.64, 0.72)
+              : el.category === 'building'
           ? rgb(0.15, 0.39, 0.92)
           : el.type === 'ada_stall'
             ? rgb(0.01, 0.52, 0.78)
