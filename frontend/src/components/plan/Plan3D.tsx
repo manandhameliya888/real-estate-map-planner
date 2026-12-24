@@ -94,7 +94,8 @@ export function Plan3D({ className = '', interactive = true }: { className?: str
         camera={{
           position: [center.x - view * 0.55, view * 0.75, -center.y + view * 1.05],
           fov: 40,
-          near: 1,
+          // Scale the near plane with the site so depth precision holds on 100+ acre parcels (no roof flicker)
+          near: Math.max(1, view / 1500),
           far: view * 30,
         }}
         onPointerMissed={() => interactive && setSelectedId(null)}
@@ -113,6 +114,8 @@ export function Plan3D({ className = '', interactive = true }: { className?: str
           shadow-camera-bottom={-span}
           shadow-camera-far={span * 6}
           shadow-bias={-0.0004}
+          // One shadow-map texel covers ~span/1000 ft; offset along normals by about that to avoid speckled roofs
+          shadow-normalBias={span / 900}
         />
         {/* the light aims at the world origin = parcel centroid */}
 
@@ -274,7 +277,7 @@ function Roof({ corners, height }: { corners: LocalPt[]; height: number }) {
     return footprintGeometry(inset, 0.8);
   }, [corners]);
   return (
-    <mesh geometry={geom} rotation={ROT_X} position={[0, height, 0]} castShadow>
+    <mesh geometry={geom} rotation={ROT_X} position={[0, height + 0.25, 0]} castShadow>
       <meshStandardMaterial color="#e2e8f0" roughness={0.8} />
     </mesh>
   );

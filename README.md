@@ -11,12 +11,27 @@ does it pencil?"* — before anyone pays for a design.
 
 > Free during beta. No API keys are needed to run the whole product locally.
 
+<p align="center"><img src="docs/screenshots/editor-3d.png" alt="PlotPlanner editor in 3D: townhomes, parking and live yield"></p>
+<p align="center"><sub>The editor: a 2.15-acre townhome site packed with buildings and parking, shown in 3D with an afternoon sun. Settings are on the left; yield, costs, returns and zoning checks on the right update on every change.</sub></p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/single-family-3d.png" alt="Single-family community"><br><sub><b>Single-family community</b> — 66 houses on 66 lots along new streets, with a community park and 2-car garages.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/highrise-3d.png" alt="High-rise towers"><br><sub><b>High-rise towers</b> — Two 30-storey towers, 620 homes, ground-floor retail and 2 levels of underground parking.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/mixed-use-3d.png" alt="Mid-rise mixed-use (5-over-1)"><br><sub><b>Mid-rise mixed-use (5-over-1)</b> — Apartments over ground-floor shops, with a multi-level parking garage for 744 cars.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/datacenter-3d.png" alt="Data center campus"><br><sub><b>Data center campus</b> — 30 data halls (4.8M sf) on a 138-acre site, with yield on cost and profit.</sub></td>
+</tr>
+</table>
+
 ---
 
 ## Contents
 
 - [What you can do](#what-you-can-do)
 - [Building types](#building-types)
+- [Screenshot gallery](#screenshot-gallery)
 - [Feature status](#feature-status)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
@@ -46,6 +61,9 @@ A plan goes from an empty map to a shareable deal sheet in eight steps.
   high-rise towers, offices, warehouses and data centers. Picking one suggests a typical parcel size. Optionally
   add a **zoning preset** (Austin MF-2/3/4, Denver R-MU-20, Seattle LR2 — examples only; always confirm local code).
 
+<p align="center"><img src="docs/screenshots/new-plan.jpg" alt="Sizing a 14.46-acre parcel on satellite imagery"></p>
+<p align="center"><sub>Search an address, place or draw the parcel on free satellite imagery and read its area and side lengths live. Picking <i>Single-family community</i> suggested a typical 900 × 700 ft site.</sub></p>
+
 ### 2. Generate a site plan
 
 Two layouts, both computed in milliseconds in the browser:
@@ -57,6 +75,13 @@ Two layouts, both computed in milliseconds in the browser:
 
 An optional **AI layout** button asks Claude to propose building and parking zones, which the planner then
 packs and checks like any other plan (falls back to the built-in planner when no API key is set).
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/single-family-2d.png" alt="Lots & streets"><br><sub><b>Lots & streets</b> — Every house sits on its own lot (dashed lines) behind a 20 ft front yard. Streets A and B plus an entry street; the last lots become a community park.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/office-garage-2d.png" alt="Buildings & parking"><br><sub><b>Buildings & parking</b> — A 4-storey office campus. Switching parking to <i>Garage</i> replaced the surface lot with a 4-level structure that holds 866 stalls (3 per 1,000 sf).</sub></td>
+</tr>
+</table>
 
 ### 3. Adjust anything — the editor at `/app/project/:id`
 
@@ -76,6 +101,22 @@ Three views of the same plan, switched with keys `1` `2` `3`:
 - **Map** — the plan drawn on the real site, with satellite, street, topographic, hillshade and US wetlands layers.
 - **2D** — true-scale, north-up drawing with scale bar, dimensioned parcel sides, setback envelope, 2 ft snapping, zoom and pan.
 - **3D** — buildings extruded with floor heights by use (homes ~10.5 ft, offices 13.5 ft, warehouses 40 ft), retail podiums, parking garages, streets, parking striping, landscaping, orbit/zoom, and a time-of-day sun slider with live shadows.
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/screenshots/editor-map.jpg" alt="Map"><br><sub><b>Map</b> — The plan on real satellite imagery. Drag the white corners to reshape the parcel and the plan re-packs.</sub></td>
+<td width="33%" valign="top"><img src="docs/screenshots/editor-2d.png" alt="2D"><br><sub><b>2D</b> — A true-scale drawing with dimensions, the setback line (dashed) and labelled buildings.</sub></td>
+<td width="33%" valign="top"><img src="docs/screenshots/editor-3d.png" alt="3D"><br><sub><b>3D</b> — Massing with heights by use, parking striping and a sun slider for shadows.</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/screenshots/buildings-tab.png" alt="Buildings tab"><br><sub><b>Buildings tab</b> — Each building type has a use, size, storeys, homes per building, retail floors and garage spaces. Floor area and height are shown under each card.</sub></td>
+<td width="33%" valign="top"><img src="docs/screenshots/parking-tab.png" alt="Parking tab"><br><sub><b>Parking tab</b> — Pick surface, garage or underground; set ratios per home and per 1,000 sf for each use; ADA and EV rules.</sub></td>
+<td width="33%" valign="top"><img src="docs/screenshots/finance-tab.png" alt="Finance tab"><br><sub><b>Finance tab</b> — Land and construction costs, then rent, hard cost and operating costs for each building type.</sub></td>
+</tr>
+</table>
 
 Also: unlimited undo/redo, autosave about a second after each change, and imperial ↔ metric
 (ft/acres/du-ac ↔ m/hectares/du-ha) in one click.
@@ -102,6 +143,13 @@ coverage, FAR, parking (provided/required, garage, below grade, private garages,
 live pro forma: **yield on cost, total cost, cost per home / key / sf, NOI, value at cap rate, profit, margin
 and spread over the cap rate.**
 
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/retail-2d.png" alt="Commercial yield"><br><sub><b>Commercial yield</b> — A grocery-anchored retail center: the panel switches to floor area, leasable area and buildings, with parking per 1,000 sf.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/hotel-3d.png" alt="Hotel yield"><br><sub><b>Hotel yield</b> — A 120-key hotel shows keys and cost per key; revenue per key and hotel operating costs drive NOI.</sub></td>
+</tr>
+</table>
+
 ### 6. Compare options and schemes
 
 - **Options** re-packs the parcel with mix, height and parking-mode variations and prices each one. Sort by
@@ -109,6 +157,13 @@ and spread over the cap rate.**
   apply any option with one click.
 - **Schemes** saves up to 12 versions of a plan and compares them side by side, with the best value in each
   column highlighted. Load, rename or delete any scheme; undo brings back what you had.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/options.png" alt="Design options"><br><sub><b>Design options</b> — Six priced alternatives, ranked by yield on cost, each with homes, beds, FAR, profit and parking. One click applies an option.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/schemes.png" alt="Schemes"><br><sub><b>Schemes</b> — Saved versions side by side. Green marks the best value in each column.</sub></td>
+</tr>
+</table>
 
 ### 7. Export
 
@@ -119,10 +174,20 @@ and spread over the cap rate.**
 | **glTF** (.glb, metres) | 3D massing with heights by use and garage levels — Blender, Rhino, SketchUp (via importer), web viewers | Browser |
 | **CSV** | Summary, building types (use, homes, keys, height, floor area, rent basis), pro forma and every element — for Excel or your own model | Browser |
 
+<p align="center"><img src="docs/screenshots/export.png" alt="Export menu: PDF, DXF, glTF and CSV"></p>
+<p align="center"><sub>The Export menu in the editor.</sub></p>
+
 ### 8. Track deals — `/app`
 
 Give each plan a status (**active, on hold, won, passed, completed**). The dashboard shows plan thumbnails
 with key numbers, filters by status, and switches to a **map view** with a pin per plan.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/dashboard.png" alt="Plans dashboard"><br><sub><b>Plans dashboard</b> — Thumbnails with homes, acres and stalls. Change a deal status from the card and filter by it.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/dashboard-map.png" alt="Deals map"><br><sub><b>Deals map</b> — Every plan as a pin coloured by status, from Toronto and Kitchener to Phoenix.</sub></td>
+</tr>
+</table>
 
 ### Public website
 
@@ -134,6 +199,17 @@ with key numbers, filters by status, and switches to a **map view** with a pin p
 | `/resources`, `/resources/tools/:slug` | Free calculators with search and topic filters kept in the URL: density bonus, unit count & density, parking ratio, FAR, cut & fill, impervious coverage, development pro forma, site analysis checklist |
 | `/pricing` | Plans and feature comparison |
 | `/signup`, `/login` | Email + password accounts; every new account gets a sample plan |
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/landing.png" alt="Landing page"><br><sub><b>Landing page</b> — The hero runs the real planner on a typical parcel for each building type and shows the numbers it produces.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/demo.png" alt=""See it in action" (/#demo)"><br><sub><b>"See it in action" (/#demo)</b> — An interactive four-step demo instead of a video. Pick any of the 17 building types and generate, edit, price and export.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/typologies.png" alt="Building-type pages"><br><sub><b>Building-type pages</b> — One page per building type, each linking to a new plan that starts from that template.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/calculators.png" alt="Free calculators"><br><sub><b>Free calculators</b> — Density, parking, FAR, cut & fill, impervious coverage, pro forma and a site checklist.</sub></td>
+</tr>
+</table>
 
 ---
 
@@ -176,6 +252,42 @@ How uses are modelled:
   **underground** parking fills the buildable area at about 350 sf per stall per level, in whole levels.
 - On a parcel too small for a commercial building at its full size, the planner shrinks the footprint until one
   fits with its parking.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/single-family-3d.png" alt="Single-family community"><br><sub><b>Single-family community</b> — Lots & streets, 14.5 ac: 66 homes, 4.6 du/ac, a park, 132 garage/driveway stalls.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/highrise-3d.png" alt="High-rise residential"><br><sub><b>High-rise residential</b> — 3.1 ac: 620 homes at FAR 5.9, underground parking.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/mixed-use-3d.png" alt="Mid-rise mixed-use"><br><sub><b>Mid-rise mixed-use</b> — 6.2 ac: 450 homes plus 97,000 sf of retail, 744 stalls in a garage.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/office-garage-2d.png" alt="Suburban office"><br><sub><b>Suburban office</b> — 8.4 ac: 288,000 sf in three 4-storey buildings with a parking garage.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/retail-2d.png" alt="Retail center"><br><sub><b>Retail center</b> — 11 ac: grocery anchor, inline shops and restaurant pads, 103,000 sf, 412 stalls.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/hotel-3d.png" alt="Select-service hotel"><br><sub><b>Select-service hotel</b> — 4.6 ac: 120 keys over 5 storeys, 1 stall per room.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/industrial-3d.png" alt="Industrial / warehouse"><br><sub><b>Industrial / warehouse</b> — 18.4 ac: a 200,000 sf distribution warehouse and small-bay flex, with truck courts.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/datacenter-3d.png" alt="Data center"><br><sub><b>Data center</b> — 138 ac: 30 two-storey data halls with 50 ft setbacks.</sub></td>
+</tr>
+</table>
+
+---
+
+## Screenshot gallery
+
+Every screenshot in this README is in [`docs/screenshots/`](docs/screenshots). They were taken from a local
+build using the example plans and default assumptions, so the numbers are illustrative, not market advice.
+
+| Area | Screenshots |
+|---|---|
+| Public site | [Landing](docs/screenshots/landing.png) · [Live demo](docs/screenshots/demo.png) · [Building types](docs/screenshots/typologies.png) · [Calculators](docs/screenshots/calculators.png) |
+| Sizing a parcel | [New plan on satellite](docs/screenshots/new-plan.jpg) |
+| Editor views | [Map](docs/screenshots/editor-map.jpg) · [2D](docs/screenshots/editor-2d.png) · [3D](docs/screenshots/editor-3d.png) |
+| Editor tabs | [Buildings](docs/screenshots/buildings-tab.png) · [Parking](docs/screenshots/parking-tab.png) · [Finance](docs/screenshots/finance-tab.png) |
+| Building types | [Single-family 2D](docs/screenshots/single-family-2d.png) · [Single-family 3D](docs/screenshots/single-family-3d.png) · [High-rise](docs/screenshots/highrise-3d.png) · [Mixed-use](docs/screenshots/mixed-use-3d.png) · [Office + garage](docs/screenshots/office-garage-2d.png) · [Retail](docs/screenshots/retail-2d.png) · [Hotel](docs/screenshots/hotel-3d.png) · [Industrial](docs/screenshots/industrial-3d.png) · [Data center](docs/screenshots/datacenter-3d.png) |
+| Compare & share | [Options](docs/screenshots/options.png) · [Schemes](docs/screenshots/schemes.png) · [Export](docs/screenshots/export.png) |
+| Deals | [Dashboard](docs/screenshots/dashboard.png) · [Deals map](docs/screenshots/dashboard-map.png) |
 
 ---
 
@@ -426,6 +538,7 @@ frontend/src/
   lib/               planner (packing, geo, options), store, API client, exporters, templates, formatters
 
 scripts/sync-shared.mjs  copies the shared planner files to the backend
+docs/screenshots/        images used in this README
 ```
 
 ---
